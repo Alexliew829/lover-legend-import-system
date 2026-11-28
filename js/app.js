@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.3 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.4 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.3 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.4 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16640,7 +16640,7 @@ function renderNextBatchEstimateV513(latest, localExtras) {
     const currency = escapeHTML(unit);
     return `<label class="next-batch-field-v513"><span>${label}</span><span class="next-batch-input-v513">
       ${suffix ? "" : `<span>${currency}</span>`}
-      <input type="number" inputmode="decimal" min="0" step="any" value="${value ?? ""}">
+      <input type="text" inputmode="decimal" data-raw-value="${value ?? ""}" value="${value == null ? "" : formatMoney(value)}">
       ${suffix ? `<span>${currency}</span>` : ""}
     </span></label>`;
   };
@@ -16657,12 +16657,31 @@ function renderNextBatchEstimateV513(latest, localExtras) {
 function bindNextBatchEstimateV513(panel) {
   if (!panel) return;
   const inputs = [...panel.querySelectorAll("input")];
+  const raw = inputs.map(input => input.dataset.rawValue);
   const result = panel.querySelector("output");
   const update = () => {
-    const total = calculateNextBatchEstimateV513(Number(panel.dataset.basePerForeign), inputs.map(input => input.value));
+    const total = calculateNextBatchEstimateV513(Number(panel.dataset.basePerForeign), raw);
     result.textContent = total === null ? "—" : formatMoney(total, "RM ");
   };
-  panel.addEventListener("input", update);
+  inputs.forEach((input, index) => {
+    input.addEventListener("focus", () => {
+      if (raw[index] !== "" && Number.isFinite(Number(raw[index]))) {
+        input.value = input.value.replace(/,/g, "");
+      }
+    });
+    input.addEventListener("input", () => {
+      const value = input.value.trim();
+      const valid = /^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?$|^\.[0-9]+$/.test(value);
+      const number = valid ? value.replace(/,/g, "") : "";
+      raw[index] = number === "" || Number.isFinite(Number(number)) ? number : "";
+      if (value && raw[index] === "") input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+      update();
+    });
+    input.addEventListener("blur", () => {
+      if (raw[index] !== "") input.value = formatMoney(raw[index]);
+    });
+  });
   update();
 }
 
