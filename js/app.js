@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.2 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.3 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.2 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.3 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16476,7 +16476,8 @@ function getImportCostComparisonV483(product, lookup = null) {
     importId: clean(item.record.id),
     unitCost: resolveImportUnitCost(item.record, item.batch),
     currency: clean(item.record.currency || item.batch?.currency).toUpperCase(),
-    unitPrice: Number(item.record.unitPrice)
+    unitPrice: Number(item.record.unitPrice),
+    estimateSource: { record: item.record, batch: item.batch }
   } : null;
   return { latest: toCost(newest), previous: toCost(previous) };
 }
@@ -16600,13 +16601,74 @@ function renderLatestImportCostV480(latest, freight, productId) {
         : `<strong>${hasPot ? money(unitCost + pot) : "—"}</strong>`}</div>
       <div class="cost-total-v421"><span>${totalLabel}</span><strong>${money(total)}</strong></div>
     </div>
-    <p class="latest-import-context-v480">${hasCost ? "不含主播佣金" : "此批入库成本缺失"}</p>
+    ${hasCost ? "" : '<p class="latest-import-context-v480">此批入库成本缺失</p>'}
   </section>`;
+}
+
+// Capture the last batch once per dialog. Undo its overseas freight before replacing
+// the rate, so the allocation of other imported costs is retained without counting freight twice.
+function getNextBatchEstimateDefaultsV513(latest, localExtras) {
+  const nonnegative = value => value !== null && value !== undefined && String(value).trim() !== ""
+    && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+  const {record, batch} = latest?.estimateSource || {};
+  const storedShipping = nonnegative(record?.shippingRate) ?? nonnegative(batch?.shippingRate);
+  const shipping = storedShipping ?? (nonnegative(batch?.shippingMY) !== null ? getBatchShippingRate(batch) : null);
+  const price = nonnegative(latest?.unitPrice);
+  const unitCost = nonnegative(latest?.unitCost);
+  const fx = [record?.rate, batch?.rate].map(nonnegative).find(value => value > 0)
+    ?? (latest?.currency === "MYR" ? 1 : null);
+  const inland = [record?.inlandMiscRate, record?.inlandMiscPercent, batch?.inlandMiscRate, batch?.inlandMiscPercent]
+    .map(nonnegative).find(value => value !== null) ?? 0;
+  const basePerForeign = price > 0 && unitCost > 0 && shipping !== null
+    ? unitCost / price / (1 + shipping / 100)
+    : fx > 0 ? (1 + inland / 100) / fx : null;
+  return {price, shipping, localExtras, basePerForeign};
+}
+
+function calculateNextBatchEstimateV513(basePerForeign, fields) {
+  const numeric = fields.map(value => String(value ?? "").trim() === "" ? NaN : Number(value));
+  const [price, shipping, localExtras] = numeric;
+  const total = price * basePerForeign * (1 + shipping / 100) + localExtras;
+  return basePerForeign > 0 && numeric.every(value => Number.isFinite(value) && value >= 0)
+    && Number.isFinite(total) ? total : null;
+}
+
+function renderNextBatchEstimateV513(latest, localExtras) {
+  if (!latest) return "";
+  const defaults = getNextBatchEstimateDefaultsV513(latest, localExtras);
+  const field = (label, value, unit, suffix = false) => {
+    const currency = escapeHTML(unit);
+    return `<label class="next-batch-field-v513"><span>${label}</span><span class="next-batch-input-v513">
+      ${suffix ? "" : `<span>${currency}</span>`}
+      <input type="number" inputmode="decimal" min="0" step="any" value="${value ?? ""}">
+      ${suffix ? `<span>${currency}</span>` : ""}
+    </span></label>`;
+  };
+  return `<section class="next-batch-estimate-v513" data-base-per-foreign="${defaults.basePerForeign ?? ""}">
+    <div class="next-batch-heading-v513"><h4>预估下一批成本</h4><small>不含主播佣金</small></div>
+    ${field("原单价", defaults.price, latest.currency || "—")}
+    ${field("海外运费比例", defaults.shipping, "%", true)}
+    ${field("花盆+本地运费", defaults.localExtras, "RM")}
+    <div class="next-batch-total-v513"><span>预估总成本</span><output aria-live="polite">—</output></div>
+    ${defaults.basePerForeign > 0 ? "" : '<small class="next-batch-note-v513">缺少批次成本或汇率，无法估算。</small>'}
+  </section>`;
+}
+
+function bindNextBatchEstimateV513(panel) {
+  if (!panel) return;
+  const inputs = [...panel.querySelectorAll("input")];
+  const result = panel.querySelector("output");
+  const update = () => {
+    const total = calculateNextBatchEstimateV513(Number(panel.dataset.basePerForeign), inputs.map(input => input.value));
+    result.textContent = total === null ? "—" : formatMoney(total, "RM ");
+  };
+  panel.addEventListener("input", update);
+  update();
 }
 
 // The left breakdown reuses the exact current minimum-price
 // profit components, so this view can never drift from the pricing/promotion rules.
-function openProductCostBreakdownV421(productId) {
+function openProductCostBreakdownV421(productId, preservedEstimate = null) {
   const id = String(productId || "").trim();
   const product = getProducts().find(item => String(item?.id || "").trim() === id);
   if (!product) { window.alert("找不到这个产品。"); return; }
@@ -16639,10 +16701,16 @@ function openProductCostBreakdownV421(productId) {
             <div class="cost-total-v421"><span>总成本</span><strong>${formatMoney(total, "RM ")}</strong></div>
           </div>
         </div>
-        ${renderLatestImportCostV480(latest, info.freight, id)}
+        <div class="product-cost-breakdown-latest-v513">
+          ${renderLatestImportCostV480(latest, info.freight, id)}
+          ${preservedEstimate ? '<div data-estimate-slot></div>' : renderNextBatchEstimateV513(latest,
+            latest ? getLatestImportCostDisplayV499(latest, info.freight, id).pot + Math.max(0, Number(info.freight) || 0) : 0)}
+        </div>
       </div>
       <button class="primary-btn product-cost-breakdown-close-v421" type="button">关闭</button>
     </div>`;
+  if (preservedEstimate) overlay.querySelector("[data-estimate-slot]").replaceWith(preservedEstimate);
+  else bindNextBatchEstimateV513(overlay.querySelector(".next-batch-estimate-v513"));
   document.body.appendChild(overlay);
 
   // V42.8: the additional-cost dialog can be dragged by its title on desktop and mobile.
@@ -16745,7 +16813,9 @@ function openProductCostBreakdownV421(productId) {
       if (results && !results.hidden && document.getElementById("supplierPage")?.classList.contains("active")) {
         renderBatchProductStockResults();
       }
-      if (overlay.isConnected) openProductCostBreakdownV421(productId);
+      if (overlay.isConnected) {
+        openProductCostBreakdownV421(productId, overlay.querySelector(".next-batch-estimate-v513"));
+      }
     } catch (error) {
       window.alert(error?.message || "盆费未确认保存，请同步后检查。");
     } finally {
