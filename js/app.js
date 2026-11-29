@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.5 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.6 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.5 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.6 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -12541,6 +12541,10 @@ function buildHistorySoldCostSummary(options = {}) {
   const salesCostText = getHistoryFinancialValueHTMLV452(financialSnapshotV452.totalSalesCost, financialSnapshotV452);
   const salesProfitText = getHistoryFinancialValueHTMLV452(financialSnapshotV452.totalProfit, financialSnapshotV452);
   const hasFinancialValuesV452 = financialSnapshotV452.completeQuantity > 0;
+  const salesAmount = financialSnapshotV452.totalSalesAmount;
+  const profitRate = hasFinancialValuesV452 && Number.isFinite(salesAmount) && salesAmount !== 0
+    ? (financialSnapshotV452.totalProfit / salesAmount) * 100 : NaN;
+  const profitRateText = Number.isFinite(profitRate) ? profitRate.toFixed(1) + "%" : "—";
   const periodLayoutClass = "history-selected-period-range-v143";
   prepareHistorySpeciesProfitV470(options, soldLotsV451, financialSnapshotV452);
 
@@ -12567,7 +12571,7 @@ function buildHistorySoldCostSummary(options = {}) {
         <strong>${salesCostText}</strong>
       </div>
       <div class="history-total-profit-summary-v137 ${!hasFinancialValuesV452 ? "neutral" : financialSnapshotV452.totalProfit > 0 ? "gain" : financialSnapshotV452.totalProfit < 0 ? "loss" : "neutral"}">
-        <span>销售总利润</span>
+        <span>销售总利润<span class="history-profit-rate-v516">（${profitRateText}）</span></span>
         <strong>${salesProfitText}</strong>
       </div>
     </div>
