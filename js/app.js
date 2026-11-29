@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.4 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.5 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.4 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.5 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16845,7 +16845,31 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
   });
   const close = () => overlay.remove();
   overlay.querySelector(".product-cost-breakdown-close-v421")?.addEventListener("click", close);
-  overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+  let backdropPointer = null;
+  let releasedOnBackdrop = false;
+  overlay.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    backdropPointer = event.target === overlay ? event.pointerId : null;
+    releasedOnBackdrop = false;
+  });
+  overlay.addEventListener("pointerup", event => {
+    if (event.pointerId !== backdropPointer) return;
+    // A touch target can stay captured after the finger has moved off it.
+    releasedOnBackdrop = document.elementFromPoint(event.clientX, event.clientY) === overlay;
+    backdropPointer = null;
+  });
+  overlay.addEventListener("pointercancel", event => {
+    if (event.pointerId === backdropPointer) {
+      backdropPointer = null;
+      releasedOnBackdrop = false;
+    }
+  });
+  overlay.addEventListener("click", event => {
+    const dismiss = releasedOnBackdrop && event.target === overlay;
+    releasedOnBackdrop = false;
+    backdropPointer = null;
+    if (dismiss) close();
+  });
 }
 window.openProductCostBreakdownV421 = openProductCostBreakdownV421;
 
@@ -16861,7 +16885,6 @@ function bindProductStockLongPress() {
   let startY = 0;
   let moved = false;
   let fired = false;
-  let originalCostLongPressButton = null;
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -16886,7 +16909,6 @@ function bindProductStockLongPress() {
     if (editType === "stock") {
       editProductStockFromImportPage(productId);
     } else if (editType === "originalCost") {
-      originalCostLongPressButton = button;
       promptProductOriginalCostEditorV257(productId, importRecordId);
     } else if (editType === "minimumPrice") {
       editDisplayedMinimumPriceV199(productId);
@@ -16905,7 +16927,6 @@ function bindProductStockLongPress() {
     const button = event.target.closest('.product-stock-metric-v256[data-edit-type]');
     if (!button || (event.pointerType === "mouse" && event.button !== 0)) return;
     reset();
-    originalCostLongPressButton = null;
     activeButton = button;
     activePointerId = event.pointerId;
     startX = Number(event.clientX) || 0;
@@ -16957,11 +16978,6 @@ function bindProductStockLongPress() {
     if (metric.dataset.editType === "originalCost") {
       event.preventDefault();
       event.stopPropagation();
-      if (originalCostLongPressButton === metric && event.detail !== 0) {
-        originalCostLongPressButton = null;
-        return;
-      }
-      openProductCostBreakdownV421(metric.dataset.productId);
       return;
     }
     if (String(metric.dataset.editType || "") === "averageCost") {
@@ -17153,7 +17169,7 @@ function renderBatchProductStockResults() {
       <div class="product-stock-modify-card-v376">
         <div class="product-stock-modify-grid-v376">
           <button class="product-stock-qty-btn product-stock-metric-v256" type="button" data-product-id="${escapeHTML(productIdV256)}" data-edit-type="stock" aria-label="长按修改当前库存" title="长按修改当前库存"><span>当前库存</span><strong>${formatNumber(Number(product.stock) || 0)}</strong></button>
-          ${originalRecordV219 ? `<button class="product-stock-original-cost-btn-v219 product-stock-metric-v256" type="button" data-product-id="${escapeHTML(productIdV256)}" data-import-record-id="${escapeHTML(originalRecordV219.id || "")}" data-edit-type="originalCost" aria-label="点击查看成本明细；长按修改原成本" title="点击查看成本明细；长按修改原成本"><span>原成本</span><strong>${currencyV219 ? `${escapeHTML(currencyV219)} ` : ""}${formatMoney(Number(originalRecordV219.unitPrice) || 0)}</strong></button>` : `<div class="product-stock-original-cost-empty-v219 product-stock-metric-v256"><span>原成本</span><strong>-</strong></div>`}
+          ${originalRecordV219 ? `<button class="product-stock-original-cost-btn-v219 product-stock-metric-v256" type="button" data-product-id="${escapeHTML(productIdV256)}" data-import-record-id="${escapeHTML(originalRecordV219.id || "")}" data-edit-type="originalCost" aria-label="长按修改原成本" title="长按修改原成本"><span>原成本</span><strong>${currencyV219 ? `${escapeHTML(currencyV219)} ` : ""}${formatMoney(Number(originalRecordV219.unitPrice) || 0)}</strong></button>` : `<div class="product-stock-original-cost-empty-v219 product-stock-metric-v256"><span>原成本</span><strong>-</strong></div>`}
           <div class="product-stock-import-metric-v376 product-stock-metric-v256"><span>进口编号</span>${importNumberV256 ? `<button type="button" class="product-stock-import-copy-v256 product-stock-value-black-v421" data-copy-value="${escapeHTML(importNumberV256)}" onclick="copyRecentBatchValue(this, '进口编号')" title="点击复制进口编号">${escapeHTML(importNumberV256)}</button>` : `<strong>-</strong>`}</div>
           <button class="product-stock-cost-btn product-stock-metric-v256 product-stock-value-black-v421" type="button" data-product-id="${escapeHTML(productIdV256)}" data-edit-type="averageCost" aria-label="长按修改平均原成本" title="长按只修改平均原成本；右侧显示最新一批成本">${renderProductAverageCostV469(product, suggestedPriceOriginIndexV462, profitInfoV387, latestCostV507)}</button>
           ${(()=>{const state=getMinimumPriceDisplayStateV315(product);const tone=state.state;return `<button class="product-stock-minimum-price-btn product-stock-metric-v256 product-stock-minimum-price-${tone}-v268 ${state.className}" type="button" data-minimum-price-state-v324="${state.state}" style="color:${getMinimumPriceColorV340(state.state) || 'inherit'} !important" data-product-id="${escapeHTML(productIdV256)}" data-edit-type="minimumPrice" aria-label="长按修改最低售价" title="长按修改最低售价"><span>${state.label}</span><strong>${formatMoney(state.price, "RM ")}</strong></button>`})()}
