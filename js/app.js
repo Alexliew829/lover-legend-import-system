@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.6 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.7 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.6 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.7 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -12655,7 +12655,8 @@ function getHistorySingleDateEventCount(
 
 function renderHistorySingleDateSection(
   selectedDate,
-  keyword = ""
+  keyword = "",
+  importComparison = null
 ) {
   const normalizedKeyword = String(keyword || "").trim();
 
@@ -12706,6 +12707,8 @@ function renderHistorySingleDateSection(
         String(a.batch.createdAt || "")
       )
     );
+
+  importComparison?.matches.push(...incomingMatches);
 
   const adjustments = getHistoryTypeV508() === "imports" ? [] :
     getDailyStockAdjustments(
@@ -12815,7 +12818,8 @@ function renderHistorySingleDateSection(
 function renderCompactProductHistoryByRange(
   range,
   keyword,
-  output
+  output,
+  importComparison = null
 ) {
   const normalizedKeyword =
     String(keyword || "").trim();
@@ -13069,11 +13073,18 @@ function renderCompactProductHistoryByRange(
       output.innerHTML = shipmentMatchesV235
         .slice()
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-        .map(batch => buildImportHistoryCard(batch, getBatchItemsForDisplay(batch), { showRelatedBatches: false }))
+        .map(batch => {
+          const items = getBatchItemsForDisplay(batch);
+          importComparison?.matches.push({batch, items});
+          return buildImportHistoryCard(batch, items, { showRelatedBatches: false });
+        })
         .join("");
       return;
     }
   }
+
+  if (importComparison) productMatches.forEach(({batch, itemEntries}) =>
+    importComparison.matches.push({batch, items:itemEntries.map(entry => entry.item)}));
 
   const summaryBox = `
     <div class="history-related-notice">
@@ -13294,7 +13305,8 @@ function renderImportHistoryByRange(
   startValue,
   endValue,
   output,
-  keyword = ""
+  keyword = "",
+  importComparison = null
 ) {
   const range =
     getHistoryDateRange(startValue, endValue);
@@ -13307,6 +13319,8 @@ function renderImportHistoryByRange(
     `;
     return;
   }
+
+  if (importComparison) importComparison.range = range;
 
   const dateLabel = range.isSingleDay
     ? range.startDate
@@ -13321,7 +13335,8 @@ function renderImportHistoryByRange(
     renderCompactProductHistoryByRange(
       range,
       keyword,
-      output
+      output,
+      importComparison
     )
   ) {
     return;
@@ -13331,7 +13346,8 @@ function renderImportHistoryByRange(
     .map(date =>
       renderHistorySingleDateSection(
         date,
-        keyword
+        keyword,
+        importComparison
       )
     )
     .filter(Boolean);
@@ -13430,7 +13446,7 @@ function renderSalesOnlyHistoryV508(startDate, endDate, input, output) {
   output.innerHTML = (rows || '<div class="empty-state">没有符合的卖出记录</div>') + buildHistorySoldCostSummary(options);
 }
 
-function renderImportHistoryNowV134() {
+function renderImportHistoryNowV134(importComparison = null) {
   const input = document.getElementById("historyLookupInput");
   const startInput =
     document.getElementById("historyStartDateInput");
@@ -13455,7 +13471,8 @@ function renderImportHistoryNowV134() {
       startDate,
       endDate,
       output,
-      input.value.trim()
+      input.value.trim(),
+      importComparison
     );
     return;
   }
@@ -13481,10 +13498,12 @@ function renderImportHistoryNowV134() {
   );
 
   if (exactBatch) {
+    const items = getBatchItemsForDisplay(exactBatch);
+    importComparison?.matches.push({batch:exactBatch, items});
     output.innerHTML =
       buildImportHistoryCard(
         exactBatch,
-        getBatchItemsForDisplay(exactBatch),
+        items,
         { showRelatedBatches: false }
       ) +
       buildHistorySoldCostSummary({
@@ -13499,10 +13518,12 @@ function renderImportHistoryNowV134() {
 
   if (shipmentBatchMatchesV235.length === 1) {
     const matchedBatch = shipmentBatchMatchesV235[0];
+    const items = getBatchItemsForDisplay(matchedBatch);
+    importComparison?.matches.push({batch:matchedBatch, items});
     output.innerHTML =
       buildImportHistoryCard(
         matchedBatch,
-        getBatchItemsForDisplay(matchedBatch),
+        items,
         { showRelatedBatches: false }
       ) +
       buildHistorySoldCostSummary({ importNumber: matchedBatch.importNumber });
@@ -13513,7 +13534,11 @@ function renderImportHistoryNowV134() {
     output.innerHTML = shipmentBatchMatchesV235
       .slice()
       .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-      .map(batch => buildImportHistoryCard(batch, getBatchItemsForDisplay(batch), { showRelatedBatches: false }))
+      .map(batch => {
+        const items = getBatchItemsForDisplay(batch);
+        importComparison?.matches.push({batch, items});
+        return buildImportHistoryCard(batch, items, { showRelatedBatches: false });
+      })
       .join("");
     return;
   }
@@ -13524,11 +13549,13 @@ function renderImportHistoryNowV134() {
 
   if (partialBatchMatches.length === 1) {
     const matchedBatch = partialBatchMatches[0];
+    const items = getBatchItemsForDisplay(matchedBatch);
+    importComparison?.matches.push({batch:matchedBatch, items});
 
     output.innerHTML =
       buildImportHistoryCard(
         matchedBatch,
-        getBatchItemsForDisplay(matchedBatch),
+        items,
         { showRelatedBatches: false }
       ) +
       buildHistorySoldCostSummary({
@@ -13610,6 +13637,9 @@ function renderImportHistoryNowV134() {
       ${buildHistorySoldCostSummary({ keyword, exactProduct: String(input.dataset.exactHistoryProduct || "").trim(), forceZero:true })}`;
     return;
   }
+
+  if (importComparison) productMatches.forEach(({batch, matchingItems}) =>
+    importComparison.matches.push({batch, items:matchingItems}));
 
   const summary = productMatches.reduce((result, match) => {
     match.matchingItems.forEach(item => {
@@ -13799,6 +13829,87 @@ function renderImportHistoryNowV134() {
     });
 }
 
+function buildHistoryImportSpeciesComparisonV517(matches, range) {
+  const rows = new Map();
+  const context = getHistorySoldClassificationContextV451();
+  const labelFor = item => getHistorySoldCategoryLabelV451(
+    getHistorySoldProductForClassificationV451(item, context), item);
+  for (const {batch, items} of matches) {
+    for (const item of items) {
+      const quantity = getHistoryItemQuantities(item).originalQuantity;
+      if (quantity <= 0) continue;
+      const product = getHistorySoldProductForClassificationV451(item, context);
+      const label = getHistorySoldCategoryLabelV451(product, item);
+      const row = rows.get(label) || {label, importQuantity:0, importAmount:0, importPriced:0, plants:true};
+      row.plants = row.plants && normalizeHistorySoldCategoryV451(product.category || item.category,
+        product.name || item.productName || item.name) === "盆栽";
+      row.importQuantity += quantity;
+      const unitCost = resolveImportUnitCost(item, batch);
+      if (Number.isFinite(unitCost) && unitCost > 0) {
+        row.importAmount += unitCost * quantity;
+        row.importPriced += quantity;
+      }
+      rows.set(label, row);
+    }
+  }
+  // Compare these species over the whole period, including sales from older batches.
+  const lots = rows.size ? getHistoryNetSoldLots({range}).filter(lot => rows.has(labelFor(lot.adjustment))) : [];
+  return {rows:[...rows.values()].sort((a,b) => b.importQuantity-a.importQuantity ||
+    a.label.localeCompare(b.label, "zh-Hans-CN")), lots};
+}
+
+function renderHistoryImportSpeciesComparisonV517({rows, lots}) {
+  const snapshot = lots.length ? getHistorySalesFinancialSnapshotV452({
+    precomputedLotsV451:lots, collectSpeciesV470:true
+  }) : null;
+  const sold = new Map(snapshot ? getHistorySpeciesProfitRowsV470(lots,snapshot).map(row => [row.label,row]) : []);
+  const total = {importQuantity:0, importPriced:0, importCents:0, soldQuantity:0, soldPriced:0, soldCents:0};
+  const amount = (cents, priced, quantity) => !priced && quantity ? "—" : formatMoney(cents/100, "RM ");
+  const quantityText = (quantity, plants) => formatNumber(quantity) + (plants ? " 棵" : "");
+  const cells = (row, plants) => `<td>${quantityText(row.importQuantity,plants)}</td><td>${amount(row.importCents,row.importPriced,row.importQuantity)}</td>
+    <td>${quantityText(row.soldQuantity,plants)}</td><td>${amount(row.soldCents,row.soldPriced,row.soldQuantity)}</td>`;
+  const body = rows.map(row => {
+    const sales = sold.get(row.label);
+    const values = {importQuantity:row.importQuantity, importPriced:row.importPriced,
+      importCents:Math.round(row.importAmount*100), soldQuantity:sales?.quantity || 0,
+      soldPriced:sales?.completeQuantity || 0, soldCents:Math.round((sales?.salesAmount || 0)*100)};
+    for (const key of Object.keys(total)) total[key] += values[key];
+    return `<tr><th scope="row">${escapeHTML(row.label)}</th>${cells(values,row.plants)}</tr>`;
+  }).join("");
+  const links = new Set();
+  snapshot?.speciesEntriesV470.forEach(entry => {
+    if (!entry.financialV470) links.add(entry.linkId);
+  });
+  const html = `<h3 id="historyImportSpeciesTitleV517">按树种对比进口与卖出</h3>
+    <div class="history-table-wrap" tabindex="0" role="region" aria-label="进口与卖出对比表">
+      <table class="history-table">
+        <thead><tr><th scope="col">树种</th><th scope="col">进口数量</th><th scope="col">进口金额</th><th scope="col">卖出数量</th><th scope="col">卖出金额</th></tr></thead>
+        <tbody>${body || '<tr><td colspan="5">没有符合条件的进口记录</td></tr>'}</tbody>
+        <tfoot><tr><th scope="row">合计</th>${cells(total,rows.length > 0 && rows.every(row => row.plants))}</tr></tfoot>
+      </table>
+    </div>
+    ${total.importPriced < total.importQuantity ? '<p class="history-import-species-note-v517">部分进口记录缺少成本，金额只加总有资料的记录。</p>' : ""}
+    ${buildHistorySalesCoverageHTMLV452(snapshot)}`;
+  return {html, links};
+}
+
+async function showHistoryImportSpeciesComparisonV517(query, token) {
+  const output = document.getElementById("historyResult");
+  if (!output || (!query.range && !query.matches.length)) return;
+  const comparison = buildHistoryImportSpeciesComparisonV517(query.matches, query.range);
+  const section = document.createElement("section");
+  section.className = "history-import-species-v517";
+  section.setAttribute("aria-labelledby","historyImportSpeciesTitleV517");
+  const first = renderHistoryImportSpeciesComparisonV517(comparison);
+  section.innerHTML = first.html;
+  output.appendChild(section);
+  if (!first.links.size) return;
+  await ensureCurrentVisibleHistorySalesDetailsV430(first.links);
+  if (token === historyLookupRenderTokenV134 && section.isConnected) {
+    section.innerHTML = renderHistoryImportSpeciesComparisonV517(comparison).html;
+  }
+}
+
 async function renderImportHistory() {
   // V24.6: history is manual-query only. Keeping text in the box must never
   // trigger expensive history scans from blur, navigation, sync refresh, etc.
@@ -13806,9 +13917,13 @@ async function renderImportHistory() {
   if (!document.getElementById("historyPage")?.classList.contains("active")) return;
   const token = ++historyLookupRenderTokenV134;
   const type = getHistoryTypeV508();
-  if (type !== "imports") hydrateHistorySalesCacheV179();
-  renderImportHistoryNowV134();
-  if (type === "imports") return;
+  hydrateHistorySalesCacheV179();
+  const importComparison = type === "imports" ? {range:null, matches:[]} : null;
+  renderImportHistoryNowV134(importComparison);
+  if (importComparison) {
+    await showHistoryImportSpeciesComparisonV517(importComparison, token);
+    return;
+  }
   if (type === "all") appendAverageCostAuditHistoryV359();
   await Promise.all([
     ensureCurrentVisibleHistorySalesDetailsV430(),
