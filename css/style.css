@@ -7489,7 +7489,7 @@ button.history-species-toggle-v470{
   .product-stock-sales-v505 b { font-size: 18px; }
 }
 
-/* V51.7: keep history type next to the keyword on desktop and mobile. */
+/* V51.8: keep history type next to the keyword on desktop and mobile. */
 .history-lookup-row #historyLookupInput {
   flex-basis: 280px;
   min-width: 0;
@@ -7547,7 +7547,7 @@ button.history-species-toggle-v470{
 
 .history-import-species-v517{margin-top:16px;padding:14px;background:#f7faf8;border:1px solid #d7e4da;border-radius:12px}
 .history-import-species-v517 h3{margin:0;color:#194a37;font-size:1rem}
-.history-import-species-v517 .history-table{min-width:520px;font-variant-numeric:tabular-nums}
+.history-import-species-v517 .history-table{min-width:560px;font-variant-numeric:tabular-nums}
 .history-import-species-v517 .history-table :is(th,td){white-space:nowrap;text-align:right}
 .history-import-species-v517 .history-table tr>:first-child{text-align:left}
 .history-import-species-v517 .history-table tr>:nth-child(n+4){color:#274e70}
@@ -7556,6 +7556,7 @@ button.history-species-toggle-v470{
 .history-import-species-v517 .history-table tfoot th{background:inherit}
 @media(max-width:600px){
   .history-import-species-v517{padding:10px}
-  .history-import-species-v517 .history-table{min-width:360px}
+  .history-import-species-v517 .history-table tr>:first-child:not([colspan]){position:sticky;left:0;z-index:1}
+  .history-import-species-v517 .history-table tfoot th{background:#e5f3e9}
   .history-import-species-v517 .history-table :is(th,td){padding:7px 5px}
 }
