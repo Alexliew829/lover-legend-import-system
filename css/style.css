@@ -7554,9 +7554,27 @@ button.history-species-toggle-v470{
 .history-import-species-v517 .history-table tfoot{background:#e5f3e9;font-weight:800;color:#194a37}
 .history-import-species-note-v517{color:#59685b;font-size:.84rem;margin:8px 0 0}
 .history-import-species-v517 .history-table tfoot th{background:inherit}
+/* Five comparison columns fill the phone viewport; the final two extend it. */
 @media(max-width:600px){
   .history-import-species-v517{padding:10px}
-  .history-import-species-v517 .history-table tr>:first-child:not([colspan]){position:sticky;left:0;z-index:1}
-  .history-import-species-v517 .history-table tfoot th{background:#e5f3e9}
-  .history-import-species-v517 .history-table :is(th,td){padding:7px 5px}
+  .history-import-species-v517 .history-table{
+    --profit-width:86px;
+    --margin-width:58px;
+    width:calc(100% + var(--profit-width) + var(--margin-width));
+    min-width:0;
+    table-layout:fixed;
+    border-collapse:separate;
+    border-spacing:0;
+  }
+  .history-import-species-v517 .history-table :is(th,td){padding:7px 3px}
+  .history-import-species-v517 .history-table thead th:first-child{width:3.6em}
+  .history-import-species-v517 .history-table thead th:nth-child(2),
+  .history-import-species-v517 .history-table thead th:nth-child(4){width:4.6em}
+  .history-import-species-v517 .history-table thead th:nth-child(6){width:var(--profit-width)}
+  .history-import-species-v517 .history-table thead th:nth-child(7){width:var(--margin-width)}
+  .history-import-species-v517 .history-table tr>:first-child:not([colspan]){
+    position:sticky;left:0;z-index:1;
+    white-space:normal;overflow-wrap:anywhere;background:#eef5f0;
+  }
+  .history-import-species-v517 .history-table tfoot th:first-child{background:#e5f3e9}
 }
