@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.9 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.0 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.9 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.0 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -7987,7 +7987,7 @@ function applyImportDraftV242(draftId) {
 function deleteImportDraftV242(draftId) {
   const draft = getImportDraftsV242().find(item => String(item?.id || "") === String(draftId || ""));
   if (!draft) return;
-  if (!confirm("⚠️ 确认删除这份草稿？\n\n这会移除尚未正式保存的草稿，删除前副本保留在草稿恢复记录。\n\n已正式保存的库存资料不会受到影响。")) return;
+  if (!confirm("⚠️ 确认删除这份草稿？\n\n这会移除尚未正式保存的草稿，\n\n已正式保存的库存资料不会受到影响。")) return;
   const wasActiveV252 = String(activeImportDraftIdV242 || "") === String(draftId || "");
   // V26.6 Local-First: clear active state and persist the tombstone immediately,
   // then clear the editor only when the deleted draft is the one currently open.
@@ -8160,7 +8160,7 @@ function deleteCurrentImportDraftV247() {
 }
 
 function setupImportDraftV247() {
-  setupImportDraftHistoryV467();
+
   document.getElementById("toggleImportDraftV457")?.addEventListener("click", closeImportDraftEditorV459);
   document.getElementById("openImportDraftsTopV457")?.addEventListener("click", openImportDraftPickerV248);
   document.getElementById("confirmFormalImportBtnV247")?.addEventListener("click", confirmFormalImportV247);
@@ -14789,6 +14789,22 @@ function addBatchRow(prefill = {}){
     document.getElementById(`batchPrice-${id}`).value =
       formatMoney(prefill.unitPrice);
   }
+  if (!currentEditingImportNumber && prefill.productId) {
+    const conflict = importIdentityErrorV520(prefill, getProducts());
+    if (conflict) {
+      const resolve = document.createElement("button");
+      resolve.type = "button";
+      resolve.textContent = "产品编号不符 · 清除旧编号";
+      resolve.title = conflict;
+      tr.querySelector(".batch-product-cell").appendChild(resolve);
+      resolve.addEventListener("click", () => {
+        document.getElementById(`batchProductId-${id}`).value = "";
+        tr.dataset.englishNameV262 = "";
+        resolve.remove();
+        calculateBatch();
+      });
+    }
+  }
   attachBatchRowEvents(id);
   document.getElementById(`batchLocalPot-${id}`)?.addEventListener("input",refreshImportDraftStatusV457);
   applyBatchCostEditability();
@@ -15395,6 +15411,21 @@ function clearBatchAfterSuccessfulAction() {
   setBatchEditMode("");
 }
 
+function importIdentityErrorV520(item, products) {
+  const key = value => String(value ?? "").trim().toLowerCase();
+  const id = key(item.productId), name = key(item.name);
+  if (id) {
+    const matches = products.filter(p => key(p.id) === id);
+    if (matches.length !== 1 || key(matches[0].name) !== name)
+      return `「${item.name}」不能使用编号 ${item.productId}（现有产品：${matches.map(p => p.name).join("、") || "找不到"}）。请重新选择产品；若为新品，请清除旧编号再保存草稿。`;
+  } else {
+    const matches = products.filter(p => key(p.name) === name &&
+      normalizePrimaryProductCategoryV255(p.category) === item.category);
+    if (matches.length > 1) return `「${item.name}」对应多个编号，请输入正确的产品编号再保存。`;
+  }
+  return "";
+}
+
 function saveBatchImport() {
   if (currentEditingImportNumber) {
     alert("这个进口编号已经正式保存并永久锁定，只能阅读。\n\n确认正式保存后，整张进口编号所有数据无法修改。");
@@ -15407,6 +15438,12 @@ function saveBatchImport() {
   if (!result.valid.length) {
     status.textContent = "请至少完整输入一行产品。";
     return;
+  }
+
+  const identityProducts = getProducts();
+  for (const item of result.valid) {
+    const error = importIdentityErrorV520(item, identityProducts);
+    if (error) { status.textContent = error; window.alert(error); return; }
   }
 
   const names = result.valid.map(item => `${item.name.toLowerCase()}|${item.category}`);
@@ -15875,7 +15912,7 @@ function saveBatchImport() {
     localPotFeesV510.set(item.id,fee);
   }
   const newImportSummary = result.valid.map(item =>
-    `• ${item.name}（${item.category}）：${formatNumber(item.quantity)}，单位成本 ${formatMoney(item.unitCost, "RM ")}；本地盆费 ${localPotFeesV510.has(item.id) ? formatMoney(localPotFeesV510.get(item.id), "RM ") + "／棵" : "沿用上批已记录金额，无记录按 RM0"}`
+    `• ${item.name}（${item.productId || identityProducts.find(p => p.name.trim().toLowerCase() === item.name.trim().toLowerCase() && normalizePrimaryProductCategoryV255(p.category) === item.category)?.id || "新品 · 分配新编号"}）：${formatNumber(item.quantity)}，单位成本 ${formatMoney(item.unitCost, "RM ")}；本地盆费 ${localPotFeesV510.has(item.id) ? formatMoney(localPotFeesV510.get(item.id), "RM ") + "／棵" : "沿用上批已记录金额，无记录按 RM0"}`
   ).join("\n");
   if (!window.confirm(
     `⚠️ 最后确认保存新进口？\n\n即将生成进口编号：${importNumber}\n产品种类：${result.valid.length}\n总数量：${formatNumber(result.totalQuantity)}\n整批总成本：${formatMoney(result.grandTotal, "RM ")}\n\n${newImportSummary}\n\n保存会增加库存并写入 Products、Imports 与 Batches。\n只有按「确定」后才会真正保存。`
@@ -20820,106 +20857,43 @@ function collapseStaleZeroStockPanelV227() {
   discardStaleZeroStockSelectionV227();
 }
 
-function getStaleProductActivityTime(product, imports, batches) {
-  const productId = String(product?.id || "").trim();
-  const productName =
-    String(product?.name || "").trim().toLowerCase();
-
-  const batchByImportNumber = new Map(
-    (batches || []).map(batch => [
-      String(batch?.importNumber || "").trim().toLowerCase(),
-      batch
-    ])
-  );
-
-  const times = [];
-
-  (imports || []).forEach(record => {
-    const sameProductId =
-      productId &&
-      record?.productId &&
-      String(record.productId).trim() === productId;
-
-    const sameLegacyName =
-      !sameProductId &&
-      productName &&
-      String(record?.productName || "")
-        .trim()
-        .toLowerCase() === productName;
-
-    if (!sameProductId && !sameLegacyName) return;
-
-    const batch = batchByImportNumber.get(
-      String(record?.importNumber || "").trim().toLowerCase()
-    );
-
-    [
-      record?.arrivalDate,
-      batch?.arrivalDate,
-      record?.containerDate,
-      batch?.containerDate
-    ].forEach(value => {
-      const time = parseDDMMYYYY(value);
-      if (time > 0) times.push(time);
-    });
-
-    [record?.updatedAt, record?.createdAt].forEach(value => {
-      const time = Date.parse(String(value || ""));
-      if (Number.isFinite(time)) times.push(time);
-    });
-  });
-
-  getProductStockAdjustments(product).forEach(adjustment => {
-    const createdTime = Date.parse(
-      String(adjustment?.createdAt || "")
-    );
-    if (Number.isFinite(createdTime)) {
-      times.push(createdTime);
-      return;
-    }
-
-    const dateTime = parseDDMMYYYY(adjustment?.date);
-    if (dateTime > 0) times.push(dateTime);
-  });
-
-  // 没有任何进出记录的产品，以建立日期为起点，
-  // 避免刚建立的零库存产品立即被列入清理。
-  if (!times.length) {
-    const createdTime = Date.parse(
-      String(product?.createdAt || "")
-    );
-    if (Number.isFinite(createdTime)) times.push(createdTime);
+function cleanupDayV520(value) {
+  if (!value) return "";
+  const s = String(value).trim();
+  const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(s);
+  const day = match ? match[3]+"-"+match[2]+"-"+match[1] : s;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const d = new Date(day+"T00:00:00Z");
+    return Number.isFinite(+d) && d.toISOString().slice(0,10) === day ? day : "";
   }
-
-  return times.length ? Math.max(...times) : 0;
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t+8*3600000).toISOString().slice(0,10) : "";
 }
-
-function getThreeMonthsAgoTime() {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setMonth(date.getMonth() - 3);
-  return date.getTime();
+function cleanupLastDayV520(p, imports, batches) {
+  let last="", invalid=false;
+  function add(v) { if(v){const day=cleanupDayV520(v); if(!day) invalid=true; else if(day>last) last=day;} }
+  function dates(x){[x.date,x.createdAt,x.updatedAt,x.arrivalDate,x.containerDate].forEach(add);}
+  const key=v=>String(v||"").trim().toUpperCase();
+  const match=x=>x.productId ? key(x.productId)===key(p.id) : key(x.productName||x.name)===key(p.name);
+  dates(p);
+  const batchIds=new Set();
+  for(const row of imports) if(match(row)){dates(row); batchIds.add(key(row.importNumber));}
+  for(const b of batches){let found=false; for(const row of b.items||[]) if(match(row)){found=true;dates(row);} if(found||batchIds.has(key(b.importNumber))) dates(b);}
+  try {const raw=p.stockAdjustmentsJson||[]; for(const a of typeof raw==="string"?JSON.parse(raw):raw) dates(a);}catch(_){invalid=true;}
+  return invalid?"":last;
 }
-
+function cleanupAllowedV520(p,last,today=cleanupDayV520(new Date())) {
+  if(p.stock==null||String(p.stock).trim()===""||Number(p.stock)!==0||!last||!today)return false;
+  const y=Number(last.slice(0,4))+1, m=Number(last.slice(5,7));
+  const d=Math.min(Number(last.slice(8)),new Date(Date.UTC(y,m,0)).getUTCDate());
+  return today > y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+}
 function getStaleZeroStockProducts() {
-  // V6.8: user-confirmed cleanup rule. Every product whose canonical
-  // Products.stock is exactly 0 is eligible, regardless of age/activity.
-  // Nothing is deleted automatically; the user must select rows and type DELETE.
-  const imports = getImports();
-  const batches = getBatches();
-
-  return getProducts()
-    .filter(product => (Number(product?.stock) || 0) === 0)
-    .map(product => ({
-      product,
-      lastActivityTime: getStaleProductActivityTime(product, imports, batches)
-    }))
-    .sort((a, b) => {
-      const ta = Number(a.lastActivityTime) || 0;
-      const tb = Number(b.lastActivityTime) || 0;
-      if (ta !== tb) return ta - tb;
-      return String(a.product?.name || '').localeCompare(String(b.product?.name || ''), 'zh-Hans-CN');
-    });
+  const imports=getImports(), batches=getBatches();
+  return getProducts().filter(p=>p.stock!=null && String(p.stock).trim()!=="" && Number(p.stock)===0).map(product=>{
+    const day=cleanupLastDayV520(product,imports,batches);
+    return {product,allowed:cleanupAllowedV520(product,day),lastActivityTime:day?Date.parse(day+"T12:00:00+08:00"):0};
+  }).sort((a,b)=>a.lastActivityTime-b.lastActivityTime);
 }
 
 function formatActivityDate(time) {
@@ -20963,14 +20937,14 @@ function renderStaleZeroStockProducts() {
     return `
       <label class="stale-zero-stock-item">
         <input type="checkbox"
-               class="stale-zero-stock-checkbox"
+               class="stale-zero-stock-checkbox" ${item.allowed?"":"disabled"}
                value="${escapeHTML(product.id)}" />
         <span class="stale-zero-stock-main">
           <strong>${escapeHTML(product.name || "未命名产品")}</strong>
           <small>
             ${escapeHTML(product.id || "-")} ·
             ${escapeHTML(product.category || "-")} ·
-            最后记录 ${formatActivityDate(item.lastActivityTime)}
+            最后记录 ${formatActivityDate(item.lastActivityTime)} · ${item.allowed?"可清理":"受保护，禁止删除"}
           </small>
         </span>
         <span class="stale-zero-stock-value">库存 0</span>
@@ -20980,7 +20954,7 @@ function renderStaleZeroStockProducts() {
 
   updateStaleDeleteButtonState();
   showDataToolsStatus(
-    `已找到 ${formatNumber(staleProducts.length)} 个零库存产品可清理`
+    `已找到 ${formatNumber(staleProducts.length)} 个零库存产品，其中 ${staleProducts.filter(x=>x.allowed).length} 个可清理`
   );
 }
 
@@ -21010,7 +20984,7 @@ function isSameCleanupProduct(item, product) {
     String(item.productId).trim() === productId;
 
   const sameLegacyName =
-    !sameId &&
+    !item?.productId &&
     productName &&
     String(item?.productName || item?.name || "")
       .trim()
@@ -21027,12 +21001,12 @@ function deleteSelectedStaleZeroStockProducts() {
   if (!selectedIds.length) return;
 
   const zeroById = new Map(
-    getStaleZeroStockProducts().map(item => [String(item.product.id || "").trim(), item.product])
+    getStaleZeroStockProducts().filter(item=>item.allowed).map(item => [String(item.product.id || "").trim(), item.product])
   );
   const selectedProducts = selectedIds.map(id => zeroById.get(id)).filter(Boolean);
 
-  if (!selectedProducts.length) {
-    alert("这些产品已经不再是零库存，请重新检查。");
+  if (selectedProducts.length !== selectedIds.length) {
+    alert("选择中有不符合清理条件的产品，未删除任何产品。");
     renderStaleZeroStockProducts();
     return;
   }

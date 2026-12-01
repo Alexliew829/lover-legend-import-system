@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1f5d3a" />
   <title>进口成本与库存系统</title>
-  <link rel="manifest" href="./manifest.json?v=51.9" />
-  <link rel="shortcut icon" href="./assets/icons/favicon.ico?v=51.9" />
-  <link rel="icon" href="./assets/icons/favicon.ico?v=51.9" sizes="any" />
-  <link rel="icon" type="image/png" sizes="16x16" href="./assets/icons/favicon-16x16.png?v=51.9" />
-  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32x32.png?v=51.9" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png?v=51.9" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png?v=51.9" />
+  <link rel="manifest" href="./manifest.json?v=52.0" />
+  <link rel="shortcut icon" href="./assets/icons/favicon.ico?v=52.0" />
+  <link rel="icon" href="./assets/icons/favicon.ico?v=52.0" sizes="any" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/icons/favicon-16x16.png?v=52.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32x32.png?v=52.0" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png?v=52.0" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png?v=52.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="application-name" content="Lover Legend Import System" />
   <meta name="msapplication-TileColor" content="#1f5d3a" />
-  <meta name="msapplication-TileImage" content="./assets/icons/icon-192.png?v=51.9" />
+  <meta name="msapplication-TileImage" content="./assets/icons/icon-192.png?v=52.0" />
   <style id="access-lock-critical-v299">
     html,body{margin:0;min-height:100%;font-family:Arial,Helvetica,sans-serif}
     #accessLock{box-sizing:border-box;position:fixed;inset:0;z-index:20000;display:grid;place-items:center;padding:20px;overflow:auto;background:linear-gradient(rgba(240,247,242,.97),rgba(234,242,236,.98));font:16px/1.4 Arial,"Microsoft YaHei","PingFang SC",sans-serif;color:#172019}
@@ -99,7 +99,7 @@
   </div>
   <!-- Common and access scripts are embedded from js/ so login is usable without waiting for extra requests. -->
   <script id="import-early-access">
-const APP_VERSION = "51.9";
+const APP_VERSION = "52.0";
 
 function formatMoney(value, prefix = "") {
   const number = Number(value) || 0;
@@ -956,10 +956,10 @@ document.getElementById("importStartupRetry")?.addEventListener("click", () => w
 setupAccessLock();
 watchImportStartup();
   </script>
-  <link rel="stylesheet" href="./css/style.css?v=51.9" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="./css/style.css?v=51.9" /></noscript>
-  <script defer src="./js/sync.js?v=51.9" onerror="window.reportImportAssetError?.('同步脚本')"></script>
-  <script defer src="./js/app.js?v=51.9" onerror="window.reportImportAssetError?.('主程式')"></script>
+  <link rel="stylesheet" href="./css/style.css?v=52.0" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="./css/style.css?v=52.0" /></noscript>
+  <script defer src="./js/sync.js?v=52.0" onerror="window.reportImportAssetError?.('同步脚本')"></script>
+  <script defer src="./js/app.js?v=52.0" onerror="window.reportImportAssetError?.('主程式')"></script>
   <div class="app-shell" id="importAppShell" inert>
     <header class="app-header-wrap">
       <div class="app-header-card">
@@ -971,7 +971,7 @@ watchImportStartup();
           <div class="app-header-main-title">进口成本与库存系统</div>
           <div class="app-header-subtitle">Import Cost &amp; Inventory System</div>
           <div class="app-header-brand">Lover Legend Gardening</div>
-          <div class="app-header-version">正式版 51.9 Stable</div>
+          <div class="app-header-version">正式版 52.0 Stable</div>
         </div>
 
         <img class="app-header-logo app-header-logo-red"
@@ -1760,12 +1760,7 @@ watchImportStartup();
               <span>Restore</span>
             </button>
 
-            <button id="openImportDraftHistoryV466" class="tool-action-btn" type="button">
-              <span class="tool-action-icon">🗂️</span>
-              <span>草稿恢复记录</span>
-            </button>
-
-            <button id="findStaleZeroStockBtn"
+<button id="findStaleZeroStockBtn"
                     class="tool-action-btn cleanup-stock-btn"
                     type="button">
               <span class="tool-action-icon">🧹</span>
@@ -1799,7 +1794,7 @@ watchImportStartup();
 
           <p class="settings-help">
             Backup 会保存产品、库存、进口记录和汇率。Restore 会完整覆盖当前资料。Backup / Restore 进行中请勿关闭或刷新页面；Restore 即使意外关闭，重新打开后仍会读取 Job 当前步骤、成功或失败原因。<br>
-            清理工具会列出所有当前库存为 0 的产品。删除时必须输入 DELETE 二次确认。删除后会从 Products、Imports 及 Batches 对应项目中永久移除，就当公司从未进口过该产品；以后重新进口时再建立新产品。建议删除前先 Backup。
+            清理工具会列出所有当前库存为 0 的产品。仅在最后记录超过 12 个月后才允许删除；没有可核实日期的产品禁止删除。删除时必须输入 DELETE 二次确认。删除后会从 Products、Imports 及 Batches 对应项目中永久移除，就当公司从未进口过该产品；以后重新进口时再建立新产品。建议删除前先 Backup。
           </p>
 
           <div id="dataOperationStatus" class="data-operation-status" hidden>
@@ -1879,7 +1874,7 @@ watchImportStartup();
 
         <section class="panel system-information-v203">
           <h3>系统资料 / System Information</h3>
-          <div class="info-row"><span>版本</span><strong id="systemInfoVersionV203">正式版 51.9 Stable</strong></div>
+          <div class="info-row"><span>版本</span><strong id="systemInfoVersionV203">正式版 52.0 Stable</strong></div>
           <div class="info-row"><span>API版本</span><strong id="systemInfoApiVersionV203">检查中…</strong></div>
           <div class="info-row"><span>Revision（上次 → 当前）</span><strong id="settingsRevisionV185">读取中…</strong></div>
           <div class="info-row"><span>储存方式</span><strong>Google Sheet 自动同步</strong></div>
