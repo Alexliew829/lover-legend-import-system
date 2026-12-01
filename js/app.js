@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.7 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.8 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.7 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V51.8 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -13863,16 +13863,22 @@ function renderHistoryImportSpeciesComparisonV517({rows, lots}) {
     precomputedLotsV451:lots, collectSpeciesV470:true
   }) : null;
   const sold = new Map(snapshot ? getHistorySpeciesProfitRowsV470(lots,snapshot).map(row => [row.label,row]) : []);
-  const total = {importQuantity:0, importPriced:0, importCents:0, soldQuantity:0, soldPriced:0, soldCents:0};
-  const amount = (cents, priced, quantity) => !priced && quantity ? "—" : formatMoney(cents/100, "RM ");
+  const total = {importQuantity:0, importPriced:0, importCents:0, soldQuantity:0, soldPriced:0, soldCents:0, profitCents:0};
+  const amount = (cents, priced, quantity) => !priced && quantity ? "—" : formatMoney(cents/100);
   const quantityText = (quantity, plants) => formatNumber(quantity) + (plants ? " 棵" : "");
-  const cells = (row, plants) => `<td>${quantityText(row.importQuantity,plants)}</td><td>${amount(row.importCents,row.importPriced,row.importQuantity)}</td>
-    <td>${quantityText(row.soldQuantity,plants)}</td><td>${amount(row.soldCents,row.soldPriced,row.soldQuantity)}</td>`;
+  const cells = (row, plants) => {
+    const margin = row.soldPriced && row.soldCents
+      ? `${(100 * row.profitCents / row.soldCents).toFixed(1)}%` : "—";
+    return `<td>${quantityText(row.importQuantity,plants)}</td><td>${amount(row.importCents,row.importPriced,row.importQuantity)}</td>
+      <td>${quantityText(row.soldQuantity,plants)}</td><td>${amount(row.soldCents,row.soldPriced,row.soldQuantity)}</td>
+      <td>${amount(row.profitCents,row.soldPriced,row.soldQuantity)}</td><td>${margin}</td>`;
+  };
   const body = rows.map(row => {
     const sales = sold.get(row.label);
     const values = {importQuantity:row.importQuantity, importPriced:row.importPriced,
       importCents:Math.round(row.importAmount*100), soldQuantity:sales?.quantity || 0,
-      soldPriced:sales?.completeQuantity || 0, soldCents:Math.round((sales?.salesAmount || 0)*100)};
+      soldPriced:sales?.completeQuantity || 0, soldCents:Math.round((sales?.salesAmount || 0)*100),
+      profitCents:Math.sign(sales?.profit || 0) * Math.round(Math.abs(sales?.profit || 0)*100)};
     for (const key of Object.keys(total)) total[key] += values[key];
     return `<tr><th scope="row">${escapeHTML(row.label)}</th>${cells(values,row.plants)}</tr>`;
   }).join("");
@@ -13883,8 +13889,8 @@ function renderHistoryImportSpeciesComparisonV517({rows, lots}) {
   const html = `<h3 id="historyImportSpeciesTitleV517">按树种对比进口与卖出</h3>
     <div class="history-table-wrap" tabindex="0" role="region" aria-label="进口与卖出对比表">
       <table class="history-table">
-        <thead><tr><th scope="col">树种</th><th scope="col">进口数量</th><th scope="col">进口金额</th><th scope="col">卖出数量</th><th scope="col">卖出金额</th></tr></thead>
-        <tbody>${body || '<tr><td colspan="5">没有符合条件的进口记录</td></tr>'}</tbody>
+        <thead><tr><th scope="col">树种</th><th scope="col">进口数量</th><th scope="col">进口RM</th><th scope="col">卖出数量</th><th scope="col">卖出RM</th><th scope="col">利润RM</th><th scope="col">利润率</th></tr></thead>
+        <tbody>${body || '<tr><td colspan="7">没有符合条件的进口记录</td></tr>'}</tbody>
         <tfoot><tr><th scope="row">合计</th>${cells(total,rows.length > 0 && rows.every(row => row.plants))}</tr></tfoot>
       </table>
     </div>
@@ -13906,7 +13912,13 @@ async function showHistoryImportSpeciesComparisonV517(query, token) {
   if (!first.links.size) return;
   await ensureCurrentVisibleHistorySalesDetailsV430(first.links);
   if (token === historyLookupRenderTokenV134 && section.isConnected) {
+    const table = section.querySelector(".history-table-wrap");
+    const scrollLeft = table.scrollLeft;
+    const wasFocused = table === document.activeElement;
     section.innerHTML = renderHistoryImportSpeciesComparisonV517(comparison).html;
+    const updatedTable = section.querySelector(".history-table-wrap");
+    if (wasFocused) updatedTable.focus({preventScroll:true});
+    updatedTable.scrollLeft = scrollLeft;
   }
 }
 
