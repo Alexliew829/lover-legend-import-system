@@ -7519,8 +7519,6 @@ button.history-species-toggle-v470{
 }
 
 /* Optional local pot fee is separate from the original purchase price. */
-.batch-local-pot-v510{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;line-height:1.25}
-.batch-local-pot-v510 input{min-width:0}
 
 /* Independent next-batch estimate in the cost dialog. */
 .product-cost-breakdown-latest-v513{display:grid;gap:8px;min-width:0}
@@ -7577,4 +7575,34 @@ button.history-species-toggle-v470{
     white-space:normal;overflow-wrap:anywhere;background:#eef5f0;
   }
   .history-import-species-v517 .history-table tfoot th:first-child{background:#e5f3e9}
+}
+
+/* Keep corresponding batch and cost rows parallel on desktop. */
+.cost-batch-details-v523{min-width:0;padding:0 12px 6px}
+.cost-latest-body-v523{display:grid;align-content:start;min-width:0;gap:6px}
+.cost-batch-header-v523{margin:0}
+.cost-batch-details-v523 .product-cost-breakdown-lines-v421>div,
+.product-cost-breakdown-lines-v421.cost-batch-details-v523>div{gap:8px}
+.product-cost-breakdown-lines-v421>.cost-freight-row-v523:has(.cost-saved-freight-v523){row-gap:0}
+.cost-saved-freight-v523{grid-column:1/-1;font-size:.78rem;color:#52645a}
+@media(max-width:719px){
+  .product-cost-breakdown-current-v482>.cost-batch-details-v523{margin-top:6px}
+}
+@media(min-width:720px){
+  .product-cost-breakdown-dialog-v421:has(.cost-batch-header-v523){padding:16px 20px;max-height:calc(100dvh - 24px)}
+  .product-cost-breakdown-dialog-v421:has(.cost-batch-header-v523) .product-cost-breakdown-name-v421{margin-bottom:8px}
+  .product-cost-breakdown-columns-v480:has(.cost-batch-header-v523){gap:6px 16px;align-items:stretch}
+  .product-cost-breakdown-columns-v480:has(.cost-batch-header-v523)>.product-cost-breakdown-current-v482,
+  .product-cost-breakdown-columns-v480:has(.cost-batch-header-v523)>.product-cost-breakdown-latest-v513{display:grid;grid-row:span 2;grid-template-rows:subgrid;align-content:stretch;padding-bottom:0}
+  .cost-batch-header-v523{padding:8px 12px}
+  .cost-batch-header-v523 h4{margin-bottom:4px}
+  .cost-batch-header-v523 .latest-import-context-v480{margin-top:4px}
+  .product-cost-breakdown-dialog-v421:has(.cost-batch-header-v523) .product-cost-breakdown-lines-v421>div{padding:4px 0}
+  .cost-batch-details-v523 .cost-total-v421{font-size:1rem}
+  .product-cost-breakdown-dialog-v421:has(.cost-batch-header-v523) .product-cost-breakdown-close-v421{margin-top:8px}
+  .cost-latest-body-v523 .next-batch-estimate-v513{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,1.15fr);column-gap:6px;padding:7px 9px}
+  .cost-latest-body-v523 :is(.next-batch-heading-v513,.next-batch-total-v513,.next-batch-note-v513){grid-column:1/-1}
+  .cost-latest-body-v523 .next-batch-field-v513{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:1px 0;font-size:.82rem}
+  .cost-latest-body-v523 .next-batch-input-v513 input{padding:3px 0;font-size:.875rem}
+  .cost-latest-body-v523 .next-batch-total-v513{margin-top:4px;padding:4px 0}
 }
