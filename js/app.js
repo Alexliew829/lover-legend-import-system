@@ -2713,7 +2713,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.0 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.1 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2838,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.0 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.1 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -7616,7 +7616,6 @@ function importDraftFingerprintV243(state) {
     name: String(row?.name || "").trim(), productId: String(row?.productId || "").trim(),
     category: String(row?.category || "盆栽"), quantity: Number(row?.quantity) || 0,
     unitPrice: Number(row?.unitPrice) || 0,
-    ...(String(row?.localPotFeeRMTextV510 ?? "").trim() ? {localPotFeeRMTextV510:String(row.localPotFeeRMTextV510).trim()} : {}),
     autoOriginalCostV249: String(row?.autoOriginalCostV249 || ""),
     autoOriginalCostSourceValueV249: String(row?.autoOriginalCostSourceValueV249 || ""),
     autoOriginalCostSourceCurrencyV249: String(row?.autoOriginalCostSourceCurrencyV249 || ""),
@@ -7790,7 +7789,6 @@ function collectImportDraftStateV242() {
       category: String(document.getElementById(`batchCategory-${id}`)?.value || "\u76c6\u683d"),
       quantity: Math.max(0, Math.floor(parseAmount(document.getElementById(`batchQty-${id}`)?.value))),
       unitPrice: Math.max(0, parseAmount(document.getElementById(`batchPrice-${id}`)?.value)),
-      localPotFeeRMTextV510: String(document.getElementById(`batchLocalPot-${id}`)?.value ?? "").trim(),
       autoOriginalCostV249: String(tr.dataset.autoOriginalCostV249 || ""),
       autoOriginalCostSourceValueV249: String(tr.dataset.autoOriginalCostSourceValueV249 || ""),
       autoOriginalCostSourceCurrencyV249: String(tr.dataset.autoOriginalCostSourceCurrencyV249 || ""),
@@ -7951,7 +7949,6 @@ function applyImportDraftV242(draftId) {
       category: row.category || "\u76c6\u683d",
       quantity: Number(row.quantity) || 0,
       unitPrice: Number(row.unitPrice) || 0,
-      localPotFeeRMTextV510: row.localPotFeeRMTextV510
     });
     const tr = document.querySelector("#batchRows tr:last-child");
     if (!tr) return;
@@ -14746,9 +14743,7 @@ function addBatchRow(prefill = {}){
            value="${escapeHTML(prefill.productId || "")}">
   </td>
   <td><input id="batchQty-${id}" inputmode="numeric" placeholder="0"></td>
-  <td><input id="batchPrice-${id}" inputmode="decimal" placeholder="0.00">
-    ${currentEditingImportNumber ? "" : `<label class="batch-local-pot-v510">本地盆费 RM／棵<input id="batchLocalPot-${id}" inputmode="decimal" maxlength="12" placeholder="留空沿用上一批" value="${escapeHTML(prefill.localPotFeeRMTextV510 ?? "")}"></label>`}
-  </td>
+  <td><input id="batchPrice-${id}" inputmode="decimal" placeholder="0.00"></td>
   <td><input id="batchPurchaseForeign-${id}" value="0.00" disabled></td>
   <td><select id="batchCategory-${id}">${productCategoryOptionsHTMLV227(prefill.category || "盆栽")}</select></td>
   <td><input id="batchStock-${id}" inputmode="numeric" placeholder="0" disabled></td>
@@ -14806,7 +14801,6 @@ function addBatchRow(prefill = {}){
     }
   }
   attachBatchRowEvents(id);
-  document.getElementById(`batchLocalPot-${id}`)?.addEventListener("input",refreshImportDraftStatusV457);
   applyBatchCostEditability();
   updateProductNameLimitHintV461(document.getElementById(`batchName-${id}`));
   calculateBatch();
@@ -15899,20 +15893,8 @@ function saveBatchImport() {
     batches
   );
 
-  const localPotFeesV510 = new Map();
-  for (const item of result.valid) {
-    const raw = String(document.getElementById(`batchLocalPot-${item.id}`)?.value ?? "").trim();
-    if (!raw) continue;
-    const fee = normalizeMinimumPriceInput(raw);
-    if (fee === null || !Number.isSafeInteger(Math.round(fee * 100))) {
-      status.textContent = `${item.name}：本地盆费须为 0 或正数，最多两位小数。`;
-      document.getElementById(`batchLocalPot-${item.id}`)?.focus();
-      return;
-    }
-    localPotFeesV510.set(item.id,fee);
-  }
   const newImportSummary = result.valid.map(item =>
-    `• ${item.name}（${item.productId || identityProducts.find(p => p.name.trim().toLowerCase() === item.name.trim().toLowerCase() && normalizePrimaryProductCategoryV255(p.category) === item.category)?.id || "新品 · 分配新编号"}）：${formatNumber(item.quantity)}，单位成本 ${formatMoney(item.unitCost, "RM ")}；本地盆费 ${localPotFeesV510.has(item.id) ? formatMoney(localPotFeesV510.get(item.id), "RM ") + "／棵" : "沿用上批已记录金额，无记录按 RM0"}`
+    `• ${item.name}（${item.productId || identityProducts.find(p => p.name.trim().toLowerCase() === item.name.trim().toLowerCase() && normalizePrimaryProductCategoryV255(p.category) === item.category)?.id || "新品 · 分配新编号"}）：${formatNumber(item.quantity)}，单位成本 ${formatMoney(item.unitCost, "RM ")}`
   ).join("\n");
   if (!window.confirm(
     `⚠️ 最后确认保存新进口？\n\n即将生成进口编号：${importNumber}\n产品种类：${result.valid.length}\n总数量：${formatNumber(result.totalQuantity)}\n整批总成本：${formatMoney(result.grandTotal, "RM ")}\n\n${newImportSummary}\n\n保存会增加库存并写入 Products、Imports 与 Batches。\n只有按「确定」后才会真正保存。`
@@ -16009,7 +15991,7 @@ function saveBatchImport() {
       transitDays: batch.transitDays, createdAt: new Date().toISOString()
     };
     imports.push(record);
-    batch.items.push(localPotFeesV510.has(item.id) ? {...record,localPotFeeRMPerPlantV510:localPotFeesV510.get(item.id)} : record);
+    batch.items.push(record);
   });
 
   batches.unshift(batch);
