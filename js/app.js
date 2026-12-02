@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.3 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.4 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2790,6 +2790,7 @@ function populateCommissionRateV441() {
 }
 
 function refreshCommissionRateAfterCloudSyncV441() {
+  document.getElementById("productCostBreakdownOverlayV421")?.refreshCommissionV524?.();
   const page = document.getElementById("settingsPage");
   if (!page?.classList.contains("active")) return;
   const panel = page.querySelector(".commission-settings-v441");
@@ -2839,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.3 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.4 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16688,14 +16689,12 @@ function renderImportBatchHeaderV523(title, batch, emptyText) {
   </section>`;
 }
 
-function renderCostFreightRowV523(configured, charged, sellerPays, target) {
-  const saved = formatMoney(configured,"RM ");
+function renderCostFreightRowV523(configured, sellerPays, target) {
   return `<div class="cost-freight-row-v523">
     <span>木架＋本地运费${sellerPays ? "" : "（买家承担）"}</span>
     ${sellerPays
-      ? `<button type="button" class="latest-import-pot-v489" data-freight="1" ${target} aria-label="编辑木架及本地运费 ${saved}">${saved}</button>`
-      : `<strong>${formatMoney(charged,"RM ")}</strong>
-         <button type="button" class="latest-import-pot-v489 cost-saved-freight-v523" data-freight="1" ${target}>已设运费 ${saved} · 编辑</button>`}
+      ? `<button type="button" class="latest-import-pot-v489" data-freight="1" ${target} aria-label="编辑木架及本地运费">${formatMoney(configured,"RM ")}</button>`
+      : `<strong>${formatMoney(0,"RM ")}</strong>`}
   </div>`;
 }
 
@@ -16732,7 +16731,13 @@ function getLatestImportCostDisplayV499(latest, freight, productId) {
     total:unitCost + pot + localFreight };
 }
 
-function renderLatestImportCostV480(latest, freight, productId) {
+function renderCostCommissionRowV524(commission) {
+  return commission > 0.0001
+    ? `<div><span>主播佣金</span><strong>${formatMoney(commission, "RM ")}</strong></div>`
+    : "";
+}
+
+function renderLatestImportCostV480(latest, freight, productId, commission = 0) {
   if (!latest) return "";
   const { unitCost } = latest;
   const { hasCost, canEditPot, pot, freight: chargeableFreight, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
@@ -16741,13 +16746,14 @@ function renderLatestImportCostV480(latest, freight, productId) {
   const configuredFreight = freightSettings?.freightBatches?.[latest.importId] ?? freightSettings?.originalFreight?.[productId] ?? freight;
   return `<section class="cost-batch-details-v523">
     <div class="product-cost-breakdown-lines-v421">
-      <div><span>本批本地配盆${canEditPot ? "（点击可编辑）" : ""}</span>${canEditPot
+      <div><span>本地配盆${canEditPot ? "（点击可编辑）" : ""}</span>${canEditPot
         ? `<button type="button" class="latest-import-pot-v489" data-pot-import-id="${escapeHTML(latest.importId)}" aria-label="编辑本批每棵本地配盆费用">${formatMoney(pot,"RM ")}</button>`
         : `<strong>${formatMoney(pot,"RM ")}</strong>`}</div>
-      ${renderCostFreightRowV523(configuredFreight, chargeableFreight, isSellerShippingResponsibilityV439(),
+      ${renderCostFreightRowV523(configuredFreight, isSellerShippingResponsibilityV439(),
         `data-pot-import-id="${escapeHTML(latest.importId)}"`)}
+      ${renderCostCommissionRowV524(commission)}
       ${chargeableFreight > 0 ? `<div><span>含盆成本</span><strong>${money(unitCost + pot)}</strong></div>` : ""}
-      <div class="cost-total-v421"><span>${totalLabel}</span><strong>${money(total)}</strong></div>
+      <div class="cost-total-v421"><span>${commission > 0.0001 ? "总成本（含主播佣金）" : totalLabel}</span><strong>${money(total + commission)}</strong></div>
     </div>
     ${hasCost ? "" : '<p class="latest-import-context-v480">此批入库成本缺失</p>'}
   </section>`;
@@ -16836,15 +16842,18 @@ function bindNextBatchEstimateV513(panel) {
 // The left breakdown reuses the exact current minimum-price
 // profit components, so this view can never drift from the pricing/promotion rules.
 function openProductCostBreakdownV421(productId, preservedEstimate = null) {
+  const existingOverlay = document.getElementById("productCostBreakdownOverlayV421");
+  if (existingOverlay?.dataset.savingPotV487 === "1") return;
   const id = String(productId || "").trim();
   const product = getProducts().find(item => String(item?.id || "").trim() === id);
   if (!product) { window.alert("找不到这个产品。"); return; }
   const info = getProductMinimumProfitV205(product);
   const includeFreightV439 = isSellerShippingResponsibilityV439();
-  const extras = Math.max(0, Number(info.potCost) || 0) + Math.max(0, Number(info.freight) || 0) + Math.max(0, Number(info.commission) || 0);
+  const commission = Math.max(0, Number(info.commission) || 0);
+  const extras = Math.max(0, Number(info.potCost) || 0) + Math.max(0, Number(info.freight) || 0) + commission;
   const total = Math.max(0, Number(info.averageCost) || 0) + extras;
   const { latest, previous } = getImportCostComparisonV483(product);
-  document.getElementById("productCostBreakdownOverlayV421")?.remove();
+  existingOverlay?.remove();
   const overlay = document.createElement("div");
   overlay.id = "productCostBreakdownOverlayV421";
   overlay.className = "product-cost-breakdown-overlay-v421";
@@ -16859,19 +16868,19 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
         <div class="product-cost-breakdown-current-v482">
           ${renderImportBatchHeaderV523("上一批进口", previous, "没有可核对的上一批进口记录。")}
           <div class="product-cost-breakdown-lines-v421 cost-batch-details-v523">
-            <div><span>平均本地配盆（点击可编辑）</span><button type="button" class="latest-import-pot-v489" data-pot-product-id="${escapeHTML(id)}">${formatMoney(info.potCost, "RM ")}</button></div>
+            <div><span>本地配盆（点击可编辑）</span><button type="button" class="latest-import-pot-v489" data-pot-product-id="${escapeHTML(id)}">${formatMoney(info.potCost, "RM ")}</button></div>
             ${renderCostFreightRowV523(getMinimumPriceRulesV160().vndPotFeesV508?.freightProducts?.[id] ?? info.freight,
-              info.freight, includeFreightV439, `data-pot-product-id="${escapeHTML(id)}"`)}
-            ${Number(info.commission) > 0.0001 ? `<div><span>主播佣金</span><strong>${formatMoney(info.commission, "RM ")}</strong></div>` : ""}
+              includeFreightV439, `data-pot-product-id="${escapeHTML(id)}"`)}
+            ${renderCostCommissionRowV524(commission)}
             <div class="cost-subtotal-v421"><span>共</span><strong>${formatMoney(extras, "RM ")}</strong></div>
-            <div><span>${escapeHTML(getAverageCostLabelV205(product))}</span><strong>${formatMoney(info.averageCost, "RM ")}</strong></div>
+            <div><span>平均成本（不含本地配送）</span><strong style="color:var(--danger)">${formatMoney(info.averageCost, "RM ")}</strong></div>
             <div class="cost-total-v421"><span>总成本</span><strong>${formatMoney(total, "RM ")}</strong></div>
           </div>
         </div>
         <div class="product-cost-breakdown-latest-v513">
           ${renderImportBatchHeaderV523("最近一批进口", latest, "没有可按日期核对的进口记录。")}
           <div class="cost-latest-body-v523">
-          ${renderLatestImportCostV480(latest, info.freight, id)}
+          ${renderLatestImportCostV480(latest, info.freight, id, commission)}
           ${preservedEstimate ? '<div data-estimate-slot></div>' : renderNextBatchEstimateV513(latest,
             latest ? getLatestImportCostDisplayV499(latest, info.freight, id).pot + getLatestImportCostDisplayV499(latest, info.freight, id).freight : 0)}
           </div>
@@ -16882,6 +16891,15 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
   if (preservedEstimate) overlay.querySelector("[data-estimate-slot]").replaceWith(preservedEstimate);
   else bindNextBatchEstimateV513(overlay.querySelector(".next-batch-estimate-v513"));
   document.body.appendChild(overlay);
+  overlay.refreshCommissionV524 = () => {
+    if (!overlay.isConnected || overlay.dataset.savingPotV487 === "1") return;
+    const currentProduct = getProducts().find(item => String(item?.id || "").trim() === id);
+    if (!currentProduct) return;
+    const currentCommission = Math.max(0, Number(getProductMinimumProfitV205(currentProduct).commission) || 0);
+    if (currentCommission !== commission) {
+      openProductCostBreakdownV421(id, overlay.querySelector(".next-batch-estimate-v513"));
+    }
+  };
 
   // V42.8: the additional-cost dialog can be dragged by its title on desktop and mobile.
   // This is display-only: dragging never changes pricing, cost, promotion, inventory or sync data.
@@ -16953,6 +16971,13 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     dragHandle.addEventListener("pointercancel", stopDragV424);
   }
 
+  const closeButton = overlay.querySelector(".product-cost-breakdown-close-v421");
+  const close = () => {
+    if (overlay.dataset.savingPotV487 === "1") return;
+    overlay.remove();
+  };
+  closeButton.addEventListener("click", close);
+
   bindCostCopyButtonsV509(overlay);
   overlay.addEventListener("click", async event => {
     const button = event.target.closest?.("[data-pot-import-id], [data-pot-product-id]");
@@ -16964,17 +16989,20 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     const before = freightEdit?(isProduct?(fs?.freightProducts?.[id]??0):(fs?.freightBatches?.[batch.importId]??fs?.originalFreight?.[id]??0)):isProduct ? info.potCost : getLatestBatchPotFeeV509(batch,id);
     const state = getCachedSettingsV317().vndPotFeesV508;
     const savedAmount = isProduct ? state?.products?.[id.toUpperCase()] : state?.batches?.[batch.importId];
+    const feeLabel = freightEdit ? "木架＋本地运费" : "本地盆费";
     const context = isProduct ? `产品：${product.name}` : `进口编号：${batch.number || "—"}`;
     const note = isProduct ? "手动值保留至下次确认入库。" : "只更新本批费用。左侧在下次新进口入库时重算。";
-    const input = window.prompt(`${context}\n输入每棵${freightEdit?"木架＋本地运费":"本地盆费"}（RM），最多两位小数；0 表示不加此费用。\n${note}`, Number(before).toFixed(2));
+    const input = window.prompt(`${context}\n输入每棵${feeLabel}（RM），最多两位小数；0 表示不加此费用。\n${note}`, Number(before).toFixed(2));
     if (input === null) return;
     const amount = normalizeMinimumPriceInput(input);
     if (amount === null || !Number.isSafeInteger(Math.round(amount * 100))) {
-      window.alert("盆费必须为 0 或正数，最多两位小数。");
+      window.alert(`${feeLabel}必须为 0 或正数，最多两位小数。`);
       return;
     }
     if (amount === before && savedAmount != null) return;
     overlay.dataset.savingPotV487 = "1";
+    closeButton.disabled = true;
+    closeButton.textContent = "保存中，请稍候…";
     button.disabled = true;
     const label = button.textContent;
     button.textContent = "保存中…";
@@ -16984,19 +17012,20 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
       if (results && !results.hidden && document.getElementById("supplierPage")?.classList.contains("active")) {
         renderBatchProductStockResults();
       }
-      if (overlay.isConnected) {
-        openProductCostBreakdownV421(productId, overlay.querySelector(".next-batch-estimate-v513"));
-      }
     } catch (error) {
-      window.alert(error?.message || "盆费未确认保存，请同步后检查。");
+      window.alert(error?.message || `${feeLabel}未确认保存，请同步后检查。`);
+      return;
     } finally {
       delete overlay.dataset.savingPotV487;
+      closeButton.textContent = "关闭";
+      closeButton.disabled = false;
       button.disabled = false;
       button.textContent = label;
     }
+    if (overlay.isConnected) {
+      openProductCostBreakdownV421(productId, overlay.querySelector(".next-batch-estimate-v513"));
+    }
   });
-  const close = () => overlay.remove();
-  overlay.querySelector(".product-cost-breakdown-close-v421")?.addEventListener("click", close);
   let backdropPointer = null;
   let releasedOnBackdrop = false;
   overlay.addEventListener("pointerdown", event => {
