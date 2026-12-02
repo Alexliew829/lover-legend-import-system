@@ -2573,14 +2573,15 @@ function setupMinimumPriceSettingsV160() {
   if (resetButton && resetButton.dataset.boundV200 !== "1") {
     resetButton.dataset.boundV200 = "1";
     resetButton.addEventListener("click", () => {
-      const warning = "Reset to Factory 会把自动最低售价管理的目标净利率和木架＋本地运费恢复为系统默认值。\n\n主播佣金已移到独立板块，不会在这里改变；手动原最低售价不会被覆盖。";
+      const warning = "Reset To Factory 将恢复六档默认目标净利率。产品和批次的盆费、木架＋本地运费、运费承担方式、主播佣金及手动最低售价均保留。";
       if (!window.confirm(`${warning}\n\n是否继续？`)) return;
       if (!window.confirm("再次确认：恢复原设置后，所有自动原最低售价会立即按默认参数重新计算。\n\n确定执行 Reset to Factory？")) return;
       const settings = loadJSON("importSystemSettings", {});
       const currentRulesV441 = getMinimumPriceRulesV160();
       const resetRulesV441 = { ...DEFAULT_MINIMUM_PRICE_RULES_V160, commissionRate: currentRulesV441.commissionRate };
       // Keep the V50.7 tier configuration available for first migration and rollback.
-      for (const key of Object.keys(resetRulesV441).filter(key => key.startsWith("vndPot"))) resetRulesV441[key] = currentRulesV441[key];
+      for (const key of Object.keys(resetRulesV441).filter(key => key.startsWith("vndPot") || key.startsWith("freightTier"))) resetRulesV441[key] = currentRulesV441[key];
+      if(resetRulesV441.commissionRate + resetRulesV441.margin8000Plus >= 100){alert("当前佣金与默认目标净利率合计达到 100%，不能重置。");return;}
       saveJSON("importSystemSettings", { ...settings, minimumPriceRules: resetRulesV441 });
       populateMinimumPriceSettingsV160();
       updateMinimumPriceCustomBadgeV202(resetRulesV441);
@@ -2713,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.1 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.2 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2838,7 +2839,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.1 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.2 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -4285,7 +4286,7 @@ function getSuggestedRetailFairPricesV462(product, rules = null, originIndex = n
   const currentMinimumPrice = getOrdinaryCurrentMinimumPriceV462(product, configuredRules, index);
 
   const potCost = getVndPotCostV160(product, configuredRules, index);
-  const freight = boxwood ? getChargeableMinimumFreightTierV439(currentMinimumPrice, configuredRules).amount : 0;
+  const freight = boxwood ? getChargeableMinimumFreightTierV439(currentMinimumPrice, configuredRules,product).amount : 0;
   const pricingBaseCost = averageCost + potCost + freight;
 
   const calculatedRetail = roundSuggestedPriceToEnding80V462(
@@ -4393,8 +4394,8 @@ function getProductMinimumProfitV205(product, rules = null, originIndex = null) 
       ? Math.max(0, Number(pendingStateV455.minimumPrice) || 0)
       : getAutomaticMinimumPriceV160(product?.averageCost, configuredRules, product, index));
   const freightTier = promotionApplies
-    ? getChargeableMinimumFreightTierV439(basePriceForFreight, configuredRules)
-    : getChargeableMinimumFreightTierV439(price, configuredRules);
+    ? getChargeableMinimumFreightTierV439(basePriceForFreight, configuredRules,product)
+    : getChargeableMinimumFreightTierV439(price, configuredRules,product);
   const commission = price * commissionRate / 100;
   const profit = price - averageCost - potCost - freightTier.amount - commission;
   return {
@@ -4426,7 +4427,8 @@ function getShippingResponsibilityV439() {
 function isSellerShippingResponsibilityV439() {
   return getShippingResponsibilityV439() !== "buyer";
 }
-function getChargeableMinimumFreightTierV439(price, rules) {
+function getChargeableMinimumFreightTierV439(price, rules, product) {
+  if(product && rules.vndPotFeesV508?.freightProducts)return {code:"",amount:isSellerShippingResponsibilityV439()?(rules.vndPotFeesV508.freightProducts[String(product.id).toUpperCase()]??0):0};
   const tier = getMinimumFreightTierV188(price, rules);
   return isSellerShippingResponsibilityV439() ? tier : { code:tier.code, amount:0 };
 }
@@ -4456,6 +4458,7 @@ function getAutomaticMinimumPriceV160(averageCost, configuredRules = null, produ
         : averageCostValue < 5000 ? rules.margin800To5000
           : averageCostValue < 8000 ? rules.margin5000To8000 : rules.margin8000Plus;
   const denominator = 1 - rules.commissionRate / 100 - targetMarginPercent / 100;
+  if(rules.vndPotFeesV508?.freightProducts)return denominator>0?Math.ceil(((cost+getChargeableMinimumFreightTierV439(0,rules,product||{}).amount)/denominator-1e-9)/10)*10:0;
   return calculateTieredMinimumPriceV188(cost, denominator, rules).price;
 }
 
@@ -4496,7 +4499,7 @@ function getPromotionDeliveryV183(product, rules) {
   // V19.8: promotion freight is locked by the product's original minimum price.
   // A promotion may lower the selling price, but it must never lower the real freight tier.
   const originalPrice = Math.max(0, Number(product?.minimumPrice) || 0);
-  return getChargeableMinimumFreightTierV439(originalPrice, rules);
+  return getChargeableMinimumFreightTierV439(originalPrice, rules,product);
 }
 
 function getPromotionTargetMarginV407(product, promotion = null) {
@@ -4823,7 +4826,7 @@ function getOriginalMinimumPriceToneV411(product, originalPrice, rules, originIn
   const configuredRules = rules || getMinimumPriceRulesV160();
   const averageCost = Math.max(0, Number(product?.averageCost) || 0);
   const potCost = getVndPotCostV160(product, configuredRules, originIndex);
-  const freight = getChargeableMinimumFreightTierV439(originalPrice, configuredRules).amount;
+  const freight = getChargeableMinimumFreightTierV439(originalPrice, configuredRules,product).amount;
   const commission = originalPrice * (Math.max(0, Number(configuredRules.commissionRate) || 0) / 100);
   const profit = originalPrice - averageCost - potCost - freight - commission;
   return profit < -0.005 ? {state:"loss",className:"loss"} : profit > 0.005 ? {state:"gain",className:"gain"} : {state:"neutral",className:""};
@@ -16691,11 +16694,6 @@ function getManualBatchPotV487(batch) {
   return pots && Object.prototype.hasOwnProperty.call(pots, batch.importId) ? pots[batch.importId] : null;
 }
 
-// CNY normally includes the original pot. AR0001 is a confirmed exception.
-function hasIncludedImportPotV503(currency, productId) {
-  return currency === "CNY" && String(productId || "").trim().toUpperCase() !== "AR0001";
-}
-
 function getVndBatchPotFeeV508(latest, productId) {
   const rules = getMinimumPriceRulesV160();
   if (!rules.vndPotFeesV508) return latest.unitPrice > 0 ? getImportOriginPotCostV480(latest, rules) : 0;
@@ -16714,22 +16712,14 @@ function getLatestImportCostDisplayV499(latest, freight, productId) {
   const { currency, unitCost } = latest;
   const hasCost = Number.isFinite(unitCost) && unitCost > 0;
   const canEditPot = Boolean(currency && latest.importId);
+  const state=getMinimumPriceRulesV160().vndPotFeesV508;
+  if(state?.freightProducts)freight=isSellerShippingResponsibilityV439()?(state.freightBatches?.[latest.importId]??state.originalFreight?.[productId]??0):0;
   const pot = getLatestBatchPotFeeV509(latest, productId);
-  return { hasCost, canEditPot, currency, ...getCostTotalDisplayV500(
-    unitCost, pot, freight, hasIncludedImportPotV503(currency, productId)
-  ) };
-}
-
-function getCostTotalDisplayV500(baseCost, pot, freight, includedPot = false) {
-  const hasPot = pot > 0;
   const localFreight = Math.max(0, Number(freight) || 0);
-  const showIncludedPot = includedPot || hasPot;
-  const totalLabel = localFreight > 0
-    ? (showIncludedPot ? "含盆＋本地运费" : "含本地运费")
-    : (showIncludedPot
-      ? (isSellerShippingResponsibilityV439() ? "含盆" : "含盆，不含本地运费")
-      : "不含盆和本地运费");
-  return { pot, hasPot, totalLabel, total: baseCost + pot + localFreight };
+  const totalLabel = localFreight > 0 ? "含盆＋本地运费"
+    : isSellerShippingResponsibilityV439() ? "含盆" : "含盆，不含本地运费";
+  return { hasCost, canEditPot, currency, pot, freight:localFreight, totalLabel,
+    total:unitCost + pot + localFreight };
 }
 
 function renderLatestImportCostV480(latest, freight, productId) {
@@ -16738,7 +16728,7 @@ function renderLatestImportCostV480(latest, freight, productId) {
     return `<section class="latest-import-cost-v480">${heading}<p>没有可按日期核对的进口记录。</p></section>`;
   }
   const { unitCost } = latest;
-  const { hasCost, canEditPot, pot, hasPot, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
+  const { hasCost, canEditPot, pot, freight: chargeableFreight, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
   const money = value => hasCost ? formatMoney(value, "RM ") : "—";
   return `<section class="latest-import-cost-v480">
     ${heading}
@@ -16746,9 +16736,11 @@ function renderLatestImportCostV480(latest, freight, productId) {
     ${renderImportCostContextV482(latest)}
     <div class="product-cost-breakdown-lines-v421">
       <div><span>入库成本</span><strong>${money(unitCost)}</strong></div>
-      <div><span>${canEditPot ? "含盆成本（点击可编辑）" : "含盆成本"}</span>${canEditPot
-        ? `<button type="button" class="latest-import-pot-v489" data-pot-import-id="${escapeHTML(latest.importId)}" aria-label="编辑最近进口每棵盆费">${hasPot ? money(unitCost + pot) : "-"}</button>`
-        : `<strong>${hasPot ? money(unitCost + pot) : "—"}</strong>`}</div>
+      <div><span>本批另加本地盆费${canEditPot ? "（点击可编辑）" : ""}</span>${canEditPot
+        ? `<button type="button" class="latest-import-pot-v489" data-pot-import-id="${escapeHTML(latest.importId)}" aria-label="编辑最近进口每棵另加本地盆费">${formatMoney(pot,"RM ")}</button>`
+        : `<strong>${formatMoney(pot,"RM ")}</strong>`}</div>
+      ${chargeableFreight > 0 ? `<div><span>含盆成本</span><strong>${money(unitCost + pot)}</strong></div>` : ""}
+      <div><span>本批木架＋本地运费</span><button type="button" class="latest-import-pot-v489" data-freight="1" data-pot-import-id="${escapeHTML(latest.importId)}">${formatMoney(getMinimumPriceRulesV160().vndPotFeesV508?.freightBatches?.[latest.importId]??getMinimumPriceRulesV160().vndPotFeesV508?.originalFreight?.[productId]??freight,"RM ")}</button></div>
       <div class="cost-total-v421"><span>${totalLabel}</span><strong>${money(total)}</strong></div>
     </div>
     ${hasCost ? "" : '<p class="latest-import-context-v480">此批入库成本缺失</p>'}
@@ -16863,7 +16855,7 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
           <h4 class="current-cost-title-v483">当前附加成本</h4>
           <div class="product-cost-breakdown-lines-v421">
             <div><span>当前平均盆费（点击可编辑）</span><button type="button" class="latest-import-pot-v489" data-pot-product-id="${escapeHTML(id)}">${formatMoney(info.potCost, "RM ")}</button></div>
-            ${includeFreightV439 ? `<div><span>运费木架</span><strong>${formatMoney(info.freight, "RM ")}</strong></div>` : ""}
+            <div><span>木架＋本地运费</span><button type="button" class="latest-import-pot-v489" data-freight="1" data-pot-product-id="${escapeHTML(id)}">${formatMoney(getMinimumPriceRulesV160().vndPotFeesV508?.freightProducts?.[id]??info.freight,"RM ")}</button></div>
             ${Number(info.commission) > 0.0001 ? `<div><span>主播佣金</span><strong>${formatMoney(info.commission, "RM ")}</strong></div>` : ""}
             <div class="cost-subtotal-v421"><span>共</span><strong>${formatMoney(extras, "RM ")}</strong></div>
             <div><span>${escapeHTML(getAverageCostLabelV205(product))}</span><strong>${formatMoney(info.averageCost, "RM ")}</strong></div>
@@ -16873,7 +16865,7 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
         <div class="product-cost-breakdown-latest-v513">
           ${renderLatestImportCostV480(latest, info.freight, id)}
           ${preservedEstimate ? '<div data-estimate-slot></div>' : renderNextBatchEstimateV513(latest,
-            latest ? getLatestImportCostDisplayV499(latest, info.freight, id).pot + Math.max(0, Number(info.freight) || 0) : 0)}
+            latest ? getLatestImportCostDisplayV499(latest, info.freight, id).pot + getLatestImportCostDisplayV499(latest, info.freight, id).freight : 0)}
         </div>
       </div>
       <button class="primary-btn product-cost-breakdown-close-v421" type="button">关闭</button>
@@ -16959,12 +16951,13 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     const batch = latest;
     const isProduct = button.dataset.potProductId === id;
     if (!isProduct && (!batch?.currency || !batch.importId || batch.importId !== button.dataset.potImportId)) return;
-    const before = isProduct ? info.potCost : getLatestBatchPotFeeV509(batch,id);
+    const freightEdit=button.dataset.freight==="1", fs=getCachedSettingsV317().vndPotFeesV508;
+    const before = freightEdit?(isProduct?(fs?.freightProducts?.[id]??0):(fs?.freightBatches?.[batch.importId]??fs?.originalFreight?.[id]??0)):isProduct ? info.potCost : getLatestBatchPotFeeV509(batch,id);
     const state = getCachedSettingsV317().vndPotFeesV508;
     const savedAmount = isProduct ? state?.products?.[id.toUpperCase()] : state?.batches?.[batch.importId];
     const context = isProduct ? `产品：${product.name}` : `进口编号：${batch.number || "—"}`;
-    const note = isProduct ? "手动值保留至下次确认入库。" : "只更新本批盆费。左侧在下次新进口入库时重算。";
-    const input = window.prompt(`${context}\n输入每棵本地盆费（RM），最多两位小数；0 表示不加盆费。\n${note}`, Number(before).toFixed(2));
+    const note = isProduct ? "手动值保留至下次确认入库。" : "只更新本批费用。左侧在下次新进口入库时重算。";
+    const input = window.prompt(`${context}\n输入每棵${freightEdit?"木架＋本地运费":"本地盆费"}（RM），最多两位小数；0 表示不加此费用。\n${note}`, Number(before).toFixed(2));
     if (input === null) return;
     const amount = normalizeMinimumPriceInput(input);
     if (amount === null || !Number.isSafeInteger(Math.round(amount * 100))) {
@@ -16977,7 +16970,7 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     const label = button.textContent;
     button.textContent = "保存中…";
     try {
-      await saveVndPotFeesFastV508(isProduct ? "products" : "batches", isProduct ? id : batch.importId, amount, before);
+      await saveVndPotFeesFastV508(freightEdit?(isProduct?"freightProducts":"freightBatches"):isProduct ? "products" : "batches", isProduct ? id : batch.importId, amount, before);
       const results = document.getElementById("batchProductStockResults");
       if (results && !results.hidden && document.getElementById("supplierPage")?.classList.contains("active")) {
         renderBatchProductStockResults();
@@ -18425,7 +18418,7 @@ function minimumPriceHistoryMetaV374(product, price, manual, stateLabel = "") {
   const averageCost=Math.max(0,Number(p.averageCost)||0);
   const potCost=getVndPotCostV160(p,rules,index);
   const commissionRate=Math.max(0,Number(rules.commissionRate)||0);
-  const freight=getChargeableMinimumFreightTierV439(salePrice,rules).amount;
+  const freight=getChargeableMinimumFreightTierV439(salePrice,rules,p).amount;
   const profit=salePrice-averageCost-potCost-(salePrice*commissionRate/100)-freight;
   const state=stateLabel || (manual ? "控制精品售价" : "系统计算");
   return {
@@ -22463,7 +22456,7 @@ function getClearanceMarginV478(product, price, rules, originIndex, currentMinim
   const base = Number(product?.averageCost) || 0;
   const pot = getVndPotCostV160(product, rules, originIndex);
   const extra = pot + (isVndProductV205(product, originIndex)
-    ? 0 : getChargeableMinimumFreightTierV439(currentMinimumPrice, rules).amount);
+    ? 0 : getChargeableMinimumFreightTierV439(currentMinimumPrice, rules,product).amount);
   return price > 0 ? (price - base - extra) / price * 100 : null;
 }
 
