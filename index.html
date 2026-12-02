@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1f5d3a" />
   <title>进口成本与库存系统</title>
-  <link rel="manifest" href="./manifest.json?v=52.0" />
-  <link rel="shortcut icon" href="./assets/icons/favicon.ico?v=52.0" />
-  <link rel="icon" href="./assets/icons/favicon.ico?v=52.0" sizes="any" />
-  <link rel="icon" type="image/png" sizes="16x16" href="./assets/icons/favicon-16x16.png?v=52.0" />
-  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32x32.png?v=52.0" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png?v=52.0" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png?v=52.0" />
+  <link rel="manifest" href="./manifest.json?v=52.4" />
+  <link rel="shortcut icon" href="./assets/icons/favicon.ico?v=52.4" />
+  <link rel="icon" href="./assets/icons/favicon.ico?v=52.4" sizes="any" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/icons/favicon-16x16.png?v=52.4" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32x32.png?v=52.4" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png?v=52.4" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png?v=52.4" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="application-name" content="Lover Legend Import System" />
   <meta name="msapplication-TileColor" content="#1f5d3a" />
-  <meta name="msapplication-TileImage" content="./assets/icons/icon-192.png?v=52.0" />
+  <meta name="msapplication-TileImage" content="./assets/icons/icon-192.png?v=52.4" />
   <style id="access-lock-critical-v299">
     html,body{margin:0;min-height:100%;font-family:Arial,Helvetica,sans-serif}
     #accessLock{box-sizing:border-box;position:fixed;inset:0;z-index:20000;display:grid;place-items:center;padding:20px;overflow:auto;background:linear-gradient(rgba(240,247,242,.97),rgba(234,242,236,.98));font:16px/1.4 Arial,"Microsoft YaHei","PingFang SC",sans-serif;color:#172019}
@@ -99,7 +99,7 @@
   </div>
   <!-- Common and access scripts are embedded from js/ so login is usable without waiting for extra requests. -->
   <script id="import-early-access">
-const APP_VERSION = "52.0";
+const APP_VERSION = "52.4";
 
 function formatMoney(value, prefix = "") {
   const number = Number(value) || 0;
@@ -956,10 +956,10 @@ document.getElementById("importStartupRetry")?.addEventListener("click", () => w
 setupAccessLock();
 watchImportStartup();
   </script>
-  <link rel="stylesheet" href="./css/style.css?v=52.0" media="print" onload="this.media='all'" />
-  <noscript><link rel="stylesheet" href="./css/style.css?v=52.0" /></noscript>
-  <script defer src="./js/sync.js?v=52.0" onerror="window.reportImportAssetError?.('同步脚本')"></script>
-  <script defer src="./js/app.js?v=52.0" onerror="window.reportImportAssetError?.('主程式')"></script>
+  <link rel="stylesheet" href="./css/style.css?v=52.4" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="./css/style.css?v=52.4" /></noscript>
+  <script defer src="./js/sync.js?v=52.4" onerror="window.reportImportAssetError?.('同步脚本')"></script>
+  <script defer src="./js/app.js?v=52.4" onerror="window.reportImportAssetError?.('主程式')"></script>
   <div class="app-shell" id="importAppShell" inert>
     <header class="app-header-wrap">
       <div class="app-header-card">
@@ -971,7 +971,7 @@ watchImportStartup();
           <div class="app-header-main-title">进口成本与库存系统</div>
           <div class="app-header-subtitle">Import Cost &amp; Inventory System</div>
           <div class="app-header-brand">Lover Legend Gardening</div>
-          <div class="app-header-version">正式版 52.0 Stable</div>
+          <div class="app-header-version">正式版 52.4 Stable</div>
         </div>
 
         <img class="app-header-logo app-header-logo-red"
@@ -1494,7 +1494,7 @@ watchImportStartup();
         </section>
 
         <details class="panel collapsible-settings-v181">
-          <summary><span class="minimum-price-summary-title-v202"><span>自动最低售价管理</span><span id="minimumPriceCustomBadgeV202" class="minimum-price-custom-badge-v202" hidden></span></span><small>点击打开／收起</small></summary>
+          <summary><span class="minimum-price-summary-title-v202"><span>最低售价控制区块</span><span id="minimumPriceCustomBadgeV202" class="minimum-price-custom-badge-v202" hidden></span></span><small>点击打开／收起</small></summary>
           <p class="settings-help">以下设置会直接参与“自动原最低售价”计算；保存后自动最低售价会重新计算，手动修改过的最低售价（价格控制／精品区）不会被覆盖。</p>
           <h4>目标净利率（按平均成本）</h4>
           <div class="form-grid minimum-price-settings-grid">
@@ -1505,7 +1505,7 @@ watchImportStartup();
             <label>RM 5,000–7,999.99（%）<input id="minimumMargin5000To8000" inputmode="decimal" /></label>
             <label>RM 8,000以上（%）<input id="minimumMargin8000Plus" inputmode="decimal" /></label>
           </div>
-          <h4>木架＋本地运费</h4>
+          <div hidden inert>          <h4>木架＋本地运费</h4>
           <p class="settings-help">按最终自动最低售价决定 A–F 木架等级；若计算后跨档，系统会自动改用新档运费重新计算，直到售价与档位一致。</p>
           <div class="form-grid minimum-price-settings-grid minimum-freight-tier-grid-v188">
             <label>A · 售价低于 RM300<input id="minimumFreightTierA" inputmode="decimal" /></label>
@@ -1515,20 +1515,20 @@ watchImportStartup();
             <label>E · 售价 RM2,000.01–4,999.99<input id="minimumFreightTierE" inputmode="decimal" /></label>
             <label>F · 售价 RM5,000以上<input id="minimumFreightTierF" inputmode="decimal" /></label>
           </div>
+</div>
           <div id="vndPotActivationV508" hidden inert>
             <p class="settings-help">保留旧库存已有的 VND 盆费，再改用产品管理逐项编辑。</p>
             <button id="activateVndPotFeesV508" class="secondary-btn" type="button">保留旧盆费并启用手动盆费</button>
           </div>
           <button id="saveMinimumPriceSettingsBtn" class="primary-btn" type="button">保存最低售价设置</button>
-          <button id="resetMinimumPriceSettingsBtn" class="danger-outline-btn minimum-reset-factory-v200" type="button">回到原设置（Reset to Factory）</button>
+          <button id="resetMinimumPriceSettingsBtn" class="danger-outline-btn minimum-reset-factory-v200" type="button">回到原设置（Reset To Factory）</button>
           <div id="minimumPriceSettingsStatus" class="status-text"></div>
-        </details>
-
+        
         <section class="panel shipping-responsibility-settings-v439 shipping-responsibility-settings-v440">
           <div class="shipping-responsibility-heading-v440">
             <div>
               <h3>运费承担方式</h3>
-              <p class="settings-help">决定“木架＋本地运费”是否计入最低售价、利润和附加成本。A–F 运费设置会继续保留。</p>
+              <p class="settings-help">决定“木架＋本地运费”是否计入最低售价、利润和附加成本。金额在产品的附加成本明细中修改。</p>
             </div>
           </div>
           <div class="shipping-responsibility-options-v439 shipping-responsibility-options-v440" role="radiogroup" aria-label="运费承担方式">
@@ -1579,6 +1579,7 @@ watchImportStartup();
           </div>
         </section>
 
+        </details>
         <details class="panel collapsible-settings-v181 promotion-settings-v183">
           <summary><span class="promotion-summary-title-v192"><span>促销管理</span><small id="promotionSummaryStatusV183"></small></span><small id="promotionToggleHintV192" class="promotion-toggle-hint-v192">点击打开</small></summary>
           <p class="settings-help">默认情况下，售价控制（手动最低售价）产品保持精品保护价并自动不参与促销。点击「精品加入促销」后会进入待确认状态；只有再点击「更新促销设置」并保存成功后，精品才正式参与促销。原保护价格不会被删除；选择「精品退出促销」并更新后恢复保护。</p>
@@ -1874,7 +1875,7 @@ watchImportStartup();
 
         <section class="panel system-information-v203">
           <h3>系统资料 / System Information</h3>
-          <div class="info-row"><span>版本</span><strong id="systemInfoVersionV203">正式版 52.0 Stable</strong></div>
+          <div class="info-row"><span>版本</span><strong id="systemInfoVersionV203">正式版 52.4 Stable</strong></div>
           <div class="info-row"><span>API版本</span><strong id="systemInfoApiVersionV203">检查中…</strong></div>
           <div class="info-row"><span>Revision（上次 → 当前）</span><strong id="settingsRevisionV185">读取中…</strong></div>
           <div class="info-row"><span>储存方式</span><strong>Google Sheet 自动同步</strong></div>
