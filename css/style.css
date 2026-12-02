@@ -7519,6 +7519,8 @@ button.history-species-toggle-v470{
 }
 
 /* Optional local pot fee is separate from the original purchase price. */
+.batch-local-pot-v510{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12px;line-height:1.25}
+.batch-local-pot-v510 input{min-width:0}
 
 /* Independent next-batch estimate in the cost dialog. */
 .product-cost-breakdown-latest-v513{display:grid;gap:8px;min-width:0}
