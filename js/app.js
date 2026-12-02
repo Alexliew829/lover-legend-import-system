@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.2 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.3 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2839,7 +2839,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.2 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.3 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16676,17 +16676,27 @@ function renderImportCostNumberV483(number) {
     </div>`;
 }
 
-function renderPreviousImportCostV483(previous) {
-  return `<section class="previous-import-cost-v483">
-    <h4>上一批进口</h4>
-    ${previous ? `
-      ${renderImportCostNumberV483(previous.number)}
-      ${renderImportCostContextV482(previous)}
-      <div class="product-cost-breakdown-lines-v421">
-        <div><span>上批入库成本／棵</span><strong>${Number.isFinite(previous.unitCost) && previous.unitCost > 0 ? formatMoney(previous.unitCost, "RM ") : "—"}</strong></div>
-      </div>
-    ` : '<p class="latest-import-context-v480">没有可核对的上一批进口记录。</p>'}
+function renderImportBatchHeaderV523(title, batch, emptyText) {
+  const cost = batch && Number.isFinite(batch.unitCost) && batch.unitCost > 0 ? formatMoney(batch.unitCost, "RM ") : "—";
+  return `<section class="latest-import-cost-v480 cost-batch-header-v523">
+    <h4>${title}</h4>
+    ${batch ? renderImportCostNumberV483(batch.number) + renderImportCostContextV482(batch)
+      : `<p class="latest-import-context-v480">${emptyText}</p>`}
+    <div class="product-cost-breakdown-lines-v421">
+      <div><span>入库成本／棵</span><strong>${cost}</strong></div>
+    </div>
   </section>`;
+}
+
+function renderCostFreightRowV523(configured, charged, sellerPays, target) {
+  const saved = formatMoney(configured,"RM ");
+  return `<div class="cost-freight-row-v523">
+    <span>木架＋本地运费${sellerPays ? "" : "（买家承担）"}</span>
+    ${sellerPays
+      ? `<button type="button" class="latest-import-pot-v489" data-freight="1" ${target} aria-label="编辑木架及本地运费 ${saved}">${saved}</button>`
+      : `<strong>${formatMoney(charged,"RM ")}</strong>
+         <button type="button" class="latest-import-pot-v489 cost-saved-freight-v523" data-freight="1" ${target}>已设运费 ${saved} · 编辑</button>`}
+  </div>`;
 }
 
 function getManualBatchPotV487(batch) {
@@ -16723,24 +16733,20 @@ function getLatestImportCostDisplayV499(latest, freight, productId) {
 }
 
 function renderLatestImportCostV480(latest, freight, productId) {
-  const heading = "<h4>最近进口成本／棵</h4>";
-  if (!latest) {
-    return `<section class="latest-import-cost-v480">${heading}<p>没有可按日期核对的进口记录。</p></section>`;
-  }
+  if (!latest) return "";
   const { unitCost } = latest;
   const { hasCost, canEditPot, pot, freight: chargeableFreight, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
   const money = value => hasCost ? formatMoney(value, "RM ") : "—";
-  return `<section class="latest-import-cost-v480">
-    ${heading}
-    ${renderImportCostNumberV483(latest.number)}
-    ${renderImportCostContextV482(latest)}
+  const freightSettings = getMinimumPriceRulesV160().vndPotFeesV508;
+  const configuredFreight = freightSettings?.freightBatches?.[latest.importId] ?? freightSettings?.originalFreight?.[productId] ?? freight;
+  return `<section class="cost-batch-details-v523">
     <div class="product-cost-breakdown-lines-v421">
-      <div><span>入库成本</span><strong>${money(unitCost)}</strong></div>
-      <div><span>本批另加本地盆费${canEditPot ? "（点击可编辑）" : ""}</span>${canEditPot
-        ? `<button type="button" class="latest-import-pot-v489" data-pot-import-id="${escapeHTML(latest.importId)}" aria-label="编辑最近进口每棵另加本地盆费">${formatMoney(pot,"RM ")}</button>`
+      <div><span>本批本地配盆${canEditPot ? "（点击可编辑）" : ""}</span>${canEditPot
+        ? `<button type="button" class="latest-import-pot-v489" data-pot-import-id="${escapeHTML(latest.importId)}" aria-label="编辑本批每棵本地配盆费用">${formatMoney(pot,"RM ")}</button>`
         : `<strong>${formatMoney(pot,"RM ")}</strong>`}</div>
+      ${renderCostFreightRowV523(configuredFreight, chargeableFreight, isSellerShippingResponsibilityV439(),
+        `data-pot-import-id="${escapeHTML(latest.importId)}"`)}
       ${chargeableFreight > 0 ? `<div><span>含盆成本</span><strong>${money(unitCost + pot)}</strong></div>` : ""}
-      <div><span>本批木架＋本地运费</span><button type="button" class="latest-import-pot-v489" data-freight="1" data-pot-import-id="${escapeHTML(latest.importId)}">${formatMoney(getMinimumPriceRulesV160().vndPotFeesV508?.freightBatches?.[latest.importId]??getMinimumPriceRulesV160().vndPotFeesV508?.originalFreight?.[productId]??freight,"RM ")}</button></div>
       <div class="cost-total-v421"><span>${totalLabel}</span><strong>${money(total)}</strong></div>
     </div>
     ${hasCost ? "" : '<p class="latest-import-context-v480">此批入库成本缺失</p>'}
@@ -16851,11 +16857,11 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
       </div>
       <div class="product-cost-breakdown-columns-v480">
         <div class="product-cost-breakdown-current-v482">
-          ${renderPreviousImportCostV483(previous)}
-          <h4 class="current-cost-title-v483">当前附加成本</h4>
-          <div class="product-cost-breakdown-lines-v421">
-            <div><span>当前平均盆费（点击可编辑）</span><button type="button" class="latest-import-pot-v489" data-pot-product-id="${escapeHTML(id)}">${formatMoney(info.potCost, "RM ")}</button></div>
-            <div><span>木架＋本地运费</span><button type="button" class="latest-import-pot-v489" data-freight="1" data-pot-product-id="${escapeHTML(id)}">${formatMoney(getMinimumPriceRulesV160().vndPotFeesV508?.freightProducts?.[id]??info.freight,"RM ")}</button></div>
+          ${renderImportBatchHeaderV523("上一批进口", previous, "没有可核对的上一批进口记录。")}
+          <div class="product-cost-breakdown-lines-v421 cost-batch-details-v523">
+            <div><span>平均本地配盆（点击可编辑）</span><button type="button" class="latest-import-pot-v489" data-pot-product-id="${escapeHTML(id)}">${formatMoney(info.potCost, "RM ")}</button></div>
+            ${renderCostFreightRowV523(getMinimumPriceRulesV160().vndPotFeesV508?.freightProducts?.[id] ?? info.freight,
+              info.freight, includeFreightV439, `data-pot-product-id="${escapeHTML(id)}"`)}
             ${Number(info.commission) > 0.0001 ? `<div><span>主播佣金</span><strong>${formatMoney(info.commission, "RM ")}</strong></div>` : ""}
             <div class="cost-subtotal-v421"><span>共</span><strong>${formatMoney(extras, "RM ")}</strong></div>
             <div><span>${escapeHTML(getAverageCostLabelV205(product))}</span><strong>${formatMoney(info.averageCost, "RM ")}</strong></div>
@@ -16863,9 +16869,12 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
           </div>
         </div>
         <div class="product-cost-breakdown-latest-v513">
+          ${renderImportBatchHeaderV523("最近一批进口", latest, "没有可按日期核对的进口记录。")}
+          <div class="cost-latest-body-v523">
           ${renderLatestImportCostV480(latest, info.freight, id)}
           ${preservedEstimate ? '<div data-estimate-slot></div>' : renderNextBatchEstimateV513(latest,
             latest ? getLatestImportCostDisplayV499(latest, info.freight, id).pot + getLatestImportCostDisplayV499(latest, info.freight, id).freight : 0)}
+          </div>
         </div>
       </div>
       <button class="primary-btn product-cost-breakdown-close-v421" type="button">关闭</button>
