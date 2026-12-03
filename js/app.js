@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.4 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.5 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.4 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.5 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -9307,128 +9307,6 @@ function rebuildProductInventoryFromImports(product, remainingImports) {
   };
 }
 
-function reverseBatchInventoryImpact(products, batchItems, remainingImports) {
-  const affectedProductIds = new Set();
-  const aliasesV449 = getProductIdAliasesV449();
-
-  (batchItems || []).forEach(record => {
-    const productIndex = findBatchDeleteProductIndexV463(products, record, aliasesV449);
-    if (productIndex === -1) {
-      throw new Error(`找不到产品主档，不能安全扣回库存：${String(record?.productName || record?.productId || "未命名产品")}`);
-    }
-
-    const product = products[productIndex];
-    const currentStock = Math.max(0, Number(product.stock) || 0);
-    const currentAverage = Math.max(0, Number(product.averageCost) || 0);
-    const quantitiesV463 = getBatchDeleteItemQuantitiesV463(record);
-    const remainingQuantity = quantitiesV463.remainingQuantity;
-    const unitCost = Math.max(0, Number(record.unitCost) || 0);
-
-    // V47.8: never clamp a shortage to zero. A shortage means the target batch
-    // cannot be safely reversed and the whole delete must stop before any save.
-    if (currentStock + 0.000001 < remainingQuantity) {
-      throw new Error(
-        `库存不足，不能安全删除：${product.name || product.id} 当前 ${formatNumber(currentStock)}，需要扣回 ${formatNumber(remainingQuantity)}`
-      );
-    }
-
-    const newStock = currentStock - remainingQuantity;
-    const currentTotalCost = currentStock * currentAverage;
-    const newTotalCost = Math.max(
-      0,
-      currentTotalCost - (remainingQuantity * unitCost)
-    );
-
-    products[productIndex] = {
-      ...product,
-      stock: newStock,
-      // Preserve the existing audited inventory value while removing only this
-      // target batch's remaining cost. This avoids erasing legitimate manual
-      // average-cost corrections on older stock.
-      averageCost: newStock > 0 ? newTotalCost / newStock : 0,
-      lastImport: recalculateProductLastImport(
-        product.id,
-        remainingImports,
-        product.name,
-        product.category
-      ),
-      updatedAt: new Date().toISOString()
-    };
-
-    affectedProductIds.add(product.id);
-  });
-
-  return affectedProductIds;
-}
-
-function isSameDeletedBatchProductV234(item, product) {
-  const productId = String(product?.id || "").trim();
-  const itemProductId = String(item?.productId || "").trim();
-  if (productId && itemProductId && productId === itemProductId) return true;
-  const productName = String(product?.name || "").trim().toLowerCase();
-  const itemName = String(item?.productName || item?.name || "").trim().toLowerCase();
-  const productCategory = normalizeProductCategoryNameV227(product?.category || "盆栽");
-  const itemCategory = normalizeProductCategoryNameV227(item?.category || "盆栽");
-  return Boolean(productName && itemName && productName === itemName && productCategory === itemCategory);
-}
-
-function productHasProtectedHistoryV234(product) {
-  try {
-    const adjustments = typeof getProductStockAdjustments === "function"
-      ? getProductStockAdjustments(product)
-      : [];
-    return Array.isArray(adjustments) && adjustments.length > 0;
-  } catch (_) {
-    return false;
-  }
-}
-
-function removeOrphanedProductsAfterBatchDeleteV234(products, deletedBatchItems, remainingImports, remainingBatches) {
-  const deletedItems = Array.isArray(deletedBatchItems) ? deletedBatchItems : [];
-  if (!deletedItems.length) return products;
-  return products.filter(product => {
-    const belongedToDeletedBatch = deletedItems.some(item => isSameDeletedBatchProductV234(item, product));
-    if (!belongedToDeletedBatch) return true;
-    if ((Number(product?.stock) || 0) !== 0) return true;
-    if (productHasProtectedHistoryV234(product)) return true;
-    const stillInImports = (remainingImports || []).some(item => isSameDeletedBatchProductV234(item, product));
-    if (stillInImports) return true;
-    const stillInBatches = (remainingBatches || []).some(batch =>
-      (Array.isArray(batch?.items) ? batch.items : []).some(item => isSameDeletedBatchProductV234(item, product))
-    );
-    return stillInBatches;
-  });
-}
-
-function purgeDeletedProductMetadataV249(productIds) {
-  const ids = new Set((productIds || []).map(value => String(value || "").trim()).filter(Boolean));
-  if (!ids.size) return false;
-  const settings = loadJSON("importSystemSettings", {});
-  let changed = false;
-
-  const overrides = { ...(settings.minimumPriceManualOverrides || {}) };
-  ids.forEach(id => { if (Object.prototype.hasOwnProperty.call(overrides, id)) { delete overrides[id]; changed = true; } });
-
-  const media = { ...(settings.productMediaLinksV229 || {}) };
-  ids.forEach(id => { if (Object.prototype.hasOwnProperty.call(media, id)) { delete media[id]; changed = true; } });
-
-  const aliases = { ...(settings.productIdAliases || {}) };
-  Object.keys(aliases).forEach(key => {
-    if (ids.has(String(key)) || ids.has(String(aliases[key]))) { delete aliases[key]; changed = true; }
-  });
-
-  if (changed) {
-    saveJSON("importSystemSettings", {
-      ...settings,
-      minimumPriceManualOverrides: overrides,
-      productMediaLinksV229: media,
-      productIdAliases: aliases
-    });
-    if (typeof markCloudSettingsSaved === "function") markCloudSettingsSaved();
-  }
-  return changed;
-}
-
 function normalizeBatchDeleteTokenV463(value) {
   return String(value || "").trim().toLowerCase();
 }
@@ -9563,48 +9441,6 @@ function getTargetBatchDeleteProtectionV463(batch, effectiveItems, products = ge
   };
 }
 
-function getBatchDeleteExpectedStockV463(products, batchItems) {
-  const aliasesV449 = getProductIdAliasesV449();
-  const beforeById = new Map();
-  const removeById = new Map();
-
-  (batchItems || []).forEach(record => {
-    const productIndex = findBatchDeleteProductIndexV463(products, record, aliasesV449);
-    if (productIndex === -1) {
-      throw new Error(`找不到产品主档，不能安全删除：${String(record?.productName || record?.productId || "未命名产品")}`);
-    }
-    const product = products[productIndex];
-    const id = String(product?.id || "");
-    const currentStock = Math.max(0, Number(product?.stock) || 0);
-    const remaining = getBatchDeleteItemQuantitiesV463(record).remainingQuantity;
-    beforeById.set(id, currentStock);
-    removeById.set(id, (removeById.get(id) || 0) + remaining);
-  });
-
-  const expectedById = new Map();
-  for (const [id, remove] of removeById.entries()) {
-    const before = beforeById.get(id) || 0;
-    if (before + 0.000001 < remove) {
-      throw new Error(`库存不足，不能安全删除：${id} 当前 ${formatNumber(before)}，需要扣回 ${formatNumber(remove)}`);
-    }
-    expectedById.set(id, before - remove);
-  }
-  return { beforeById, removeById, expectedById };
-}
-
-function assertBatchDeleteStockSafetyV463(products, expected) {
-  const afterById = new Map((products || []).map(product => [String(product?.id || ""), Math.max(0, Number(product?.stock) || 0)]));
-  for (const [id, expectedStock] of expected.expectedById.entries()) {
-    const actual = afterById.get(id);
-    if (actual === undefined) {
-      throw new Error(`删除库存安全检查失败：找不到产品 ${id}`);
-    }
-    if (Math.abs(actual - expectedStock) > 0.000001) {
-      throw new Error(`删除库存安全检查失败：${id} 应为 ${formatNumber(expectedStock)}，实际 ${formatNumber(actual)}`);
-    }
-  }
-}
-
 function clearRecentImportDeleteViewV234(importNumber) {
   const batchSearch = document.getElementById("batchSearch");
   const productSearch = document.getElementById("batchProductStockSearch");
@@ -9699,221 +9535,108 @@ function copyBatchAsNewDraftV221(importNumber) {
   return true;
 }
 
+let batchMaintenanceBusyV525 = false;
+
+function findBatchMaintenanceTargetV525(importNumber) {
+  return getBatches().find(batch => normalizeBatchDeleteTokenV463(batch.importNumber) === normalizeBatchDeleteTokenV463(importNumber));
+}
+
 async function deleteBatchByNumber(importNumber) {
-
-  const batches = getBatches();
-  const batchIndex = batches.findIndex(
-    batch =>
-      String(batch.importNumber || "").toLowerCase() ===
-      String(importNumber).toLowerCase()
-  );
-
-  if (batchIndex === -1) {
-    alert("找不到这个进口编号，无法删除。");
+  if (batchMaintenanceBusyV525) return;
+  const batch = findBatchMaintenanceTargetV525(importNumber);
+  if (!batch) return window.alert("找不到这个进口编号，请同步后再检查。");
+  const items = getBatchItemsForDisplay(batch);
+  const protectedBatch = getTargetBatchDeleteProtectionV463(batch, items);
+  if (protectedBatch.conflicts.length) {
+    window.alert("不能删除：目标批次已使用或库存不一致。\n" + protectedBatch.conflicts.slice(0,8).map(r => r.productId+"："+r.reasons.join("；")).join("\n"));
     return;
   }
-
-  const batch = batches[batchIndex];
-  const imports = getImports();
-  const normalizedImportNumber = String(batch.importNumber || "").trim().toLowerCase();
-  const batchItems = imports.filter(record =>
-    String(record?.batchId || "") === String(batch.id || "") ||
-    (normalizedImportNumber && String(record?.importNumber || "").trim().toLowerCase() === normalizedImportNumber)
-  );
-  const effectiveItems =
-    batchItems.length ? batchItems : (batch.items || []);
-  const products = getProducts();
-
-  // V47.8: protect only the target import number. Sales/repairs belonging to an
-  // older batch of the same product must not block deletion of a brand-new,
-  // untouched import entered by mistake.
-  const targetProtectionV463 = getTargetBatchDeleteProtectionV463(
-    batch,
-    effectiveItems,
-    products
-  );
-  if (targetProtectionV463.conflicts.length) {
-    const detailsV463 = targetProtectionV463.conflicts.slice(0, 8).map(row =>
-      `• ${row.productName || row.productId || "产品"}：${row.reasons.join("；")}`
-    ).join("\n");
-    alert(
-      `不能删除进口编号 ${batch.importNumber}。\n\n` +
-      `只有目标进口编号本身尚未被使用时才允许删除。产品在其他旧进口编号的销售历史不会阻止本次删除。\n\n` +
-      `${detailsV463}${targetProtectionV463.conflicts.length > 8 ? "\n• 还有其他异常…" : ""}`
-    );
-    return;
-  }
-
-  let deleteStockSafetyV463;
+  if (!window.confirm(`永久删除 ${batch.importNumber}？\n${items.length} 项 · ${formatNumber(Number(batch.totalQuantity) || 0)} 棵 · ${formatMoney(Number(batch.grandTotal) || 0,"RM ")}\n\n云端核对后才会扣回此批库存及成本；产品主档保留。若只是日期或运输单号错误，请取消并使用「修正物流」。`)) return;
+  const button = Array.from(document.querySelectorAll("[data-delete-import-v251]")).find(el => el.dataset.deleteImportV251 === batch.importNumber);
+  const status = document.getElementById("batchStatusText");
+  batchMaintenanceBusyV525 = true;
+  if (button) { button.disabled = true; button.textContent = "删除中…"; }
+  if (status) status.textContent = "正在云端核对并删除 " + batch.importNumber + "…";
   try {
-    deleteStockSafetyV463 = getBatchDeleteExpectedStockV463(products, effectiveItems);
-  } catch (safetyError) {
-    alert(`不能删除进口编号 ${batch.importNumber}。\n\n${safetyError?.message || safetyError}`);
-    return;
-  }
-
-  // V24.6: “复制”已经是独立按钮，删除按钮只负责删除。
-  // 不再使用 confirm 的“确定=复制 / 取消=继续删除”反向流程，
-  // 避免用户明确点击删除却实际只复制一份。
-  const confirmed = confirm(
-    `⚠️ 永久删除整个进口编号 ${batch.importNumber}？\n\n` +
-    `产品种类：${Number(batch.itemCount) || effectiveItems.length}\n` +
-    `总数量：${Number(batch.totalQuantity) || 0}\n` +
-    `整批总成本：${formatMoney(Number(batch.grandTotal) || 0, "RM ")}\n\n` +
-    `删除会完整清除这张进口记录，只扣回这张批次尚未使用的库存，并重算相关平均成本。其他旧进口、旧销售与库存历史全部保留。\n` +
-    `删除后不能撤销；如需保留副本，请先取消并使用旁边的「复制」按钮。\n\n` +
-    `按【确定】＝永久删除\n按【取消】＝不做任何更改`
-  );
-
-  if (!confirmed) return;
-
-  // V26.6: deletion can take time because cloud flush + pull-back verification
-  // are intentionally strict. Give immediate, staged feedback instead of making
-  // the user wait with an apparently idle screen.
-  const deleteButtonV251 = Array.from(document.querySelectorAll('[data-delete-import-v251]')).find(btn =>
-    String(btn.dataset.deleteImportV251 || '').toLowerCase() === String(batch.importNumber || '').toLowerCase()
-  );
-  const deleteStatusV251 = document.getElementById("batchStatusText");
-  if (deleteButtonV251) {
-    deleteButtonV251.disabled = true;
-    deleteButtonV251.dataset.originalTextV251 = deleteButtonV251.textContent || "删除";
-    deleteButtonV251.textContent = "删除中…";
-  }
-  if (deleteStatusV251) deleteStatusV251.textContent = `正在删除本机记录 ${batch.importNumber}…`;
-  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-
-  const remainingImports = imports.filter(record => {
-    const sameBatchId = String(record?.batchId || "") === String(batch.id || "");
-    const sameImportNumber = normalizedImportNumber &&
-      String(record?.importNumber || "").trim().toLowerCase() === normalizedImportNumber;
-    return !sameBatchId && !sameImportNumber;
-  });
-  try {
-    reverseBatchInventoryImpact(
-      products,
-      effectiveItems,
-      remainingImports
-    );
-    assertBatchDeleteStockSafetyV463(products, deleteStockSafetyV463);
-  } catch (safetyError) {
-    if (deleteButtonV251) { deleteButtonV251.disabled = false; deleteButtonV251.textContent = deleteButtonV251.dataset.originalTextV251 || "删除"; }
-    if (deleteStatusV251) deleteStatusV251.textContent = `删除已停止：${safetyError?.message || safetyError}`;
-    alert(`删除已停止，没有写入任何资料。\n\n${safetyError?.message || safetyError}`);
-    return;
-  }
-
-  // 修复旧资料可能遗留的隐藏标记：有库存就不能被首页隐藏。
-  products.forEach(product => {
-    if ((Number(product.stock) || 0) > 0) {
-      product.inventoryArchived = false;
+    const result = await commitImportBatchMaintenanceV525(batch,"delete");
+    if (result.refreshed) {
+      if (normalizeBatchDeleteTokenV463(currentEditingImportNumber) === normalizeBatchDeleteTokenV463(batch.importNumber)) resetBatchForm();
+      clearRecentImportDeleteViewV234(batch.importNumber);
     }
-  });
-
-  batches.splice(batchIndex, 1);
-
-  // V24.6: deleting the only import for a test/new product should also remove the
-  // resulting zero-stock orphan product, so its category/prefix can unlock. A
-  // product with any protected stock-adjustment/sales history is kept.
-  const nextProductsV234 = removeOrphanedProductsAfterBatchDeleteV234(
-    products,
-    effectiveItems,
-    remainingImports,
-    batches
-  );
-  const removedOrphanProductIdsV249 = products
-    .filter(product => !nextProductsV234.some(next => String(next?.id || "") === String(product?.id || "")))
-    .map(product => String(product?.id || "")).filter(Boolean);
-
-  const beforeDeleteProductsV228 = getProducts().map(item => ({ ...item }));
-  const beforeDeleteImportsV228 = getImports().map(item => ({ ...item }));
-  const beforeDeleteBatchesV228 = getBatches().map(batchItem => ({ ...batchItem, items: Array.isArray(batchItem.items) ? batchItem.items.map(item => ({ ...item })) : [] }));
-
-  if (typeof window.markCloudImportNumberDeletedV232 === "function") {
-    window.markCloudImportNumberDeletedV232(batch.importNumber, batch.id);
-  }
-  // V34.3: also tombstone concrete row IDs so a later Pull cannot resurrect a deleted test import/product.
-  if (typeof window.markCloudExplicitDeletedIdsV323 === "function") {
-    window.markCloudExplicitDeletedIdsV323({
-      imports: batchItems.map(item => String(item?.id || "")).filter(Boolean),
-      batches: [String(batch?.id || "")].filter(Boolean),
-      products: removedOrphanProductIdsV249
-    });
-  }
-  saveProducts(nextProductsV234);
-  purgeDeletedProductMetadataV249(removedOrphanProductIdsV249);
-  saveImports(remainingImports);
-  saveBatches(batches);
-
-  const deleteStatusV228 = document.getElementById("batchStatusText");
-  if (deleteStatusV228) deleteStatusV228.textContent = `正在同步云端删除 ${batch.importNumber}…`;
-  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  try {
-    if (typeof window.flushCloudQueueStrictV228 === "function") {
-      await window.flushCloudQueueStrictV228();
-    }
-    if (typeof getCloudQueue === "function" && getCloudQueue()?.dirty) {
-      throw new Error("云端仍有资料等待同步");
-    }
-    // V34.3: pushAll_ writes the exact canonical Imports/Batches snapshot when an
-    // explicit import-number tombstone is present. A successful strict flush is the
-    // server-side confirmation; do not block the UI with one or two full Pulls.
-    if (deleteStatusV228) deleteStatusV228.textContent = `云端已确认删除 ${batch.importNumber}，正在整理画面…`;
-    const stillHasBatchV231 = getBatches().some(item =>
-      String(item?.id || "") === String(batch.id || "") ||
-      String(item?.importNumber || "").trim().toLowerCase() === normalizedImportNumber
-    );
-    const stillHasImportV231 = getImports().some(item =>
-      String(item?.batchId || "") === String(batch.id || "") ||
-      String(item?.importNumber || "").trim().toLowerCase() === normalizedImportNumber
-    );
-    const orphanStillExistsV249 = removedOrphanProductIdsV249.some(id => getProducts().some(product => String(product?.id || "") === id));
-    if (stillHasBatchV231 || stillHasImportV231) throw new Error("本机删除验证失败：仍存在这个进口编号");
-    if (orphanStillExistsV249) throw new Error("本机删除验证失败：零库存测试产品仍残留在 Products");
-    // A non-blocking background Pull keeps revision/cache fresh without delaying the user.
-    if (typeof window.pullLatestAfterSalesCommitV83 === "function") {
-      window.setTimeout(() => Promise.resolve(window.pullLatestAfterSalesCommitV83(false)).catch(() => {}), 1200);
-    }
+    const message = result.refreshed ? "已删除 " + batch.importNumber + "；产品主档保留。" :
+      "云端已删除 " + batch.importNumber + "，本机尚未刷新。请等同步完成。";
+    if (status) status.textContent = message;
+    window.alert(message);
   } catch (error) {
-    if (typeof window.cancelCloudImportNumberDeletionV232 === "function") {
-      window.cancelCloudImportNumberDeletionV232(batch.importNumber, batch.id);
+    const message = "无法确认删除，当前资料未由本机移除。请同步后再核对。\n" + (error.message || error);
+    if (status) status.textContent = message;
+    window.alert(message);
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "删除"; }
+    batchMaintenanceBusyV525 = false;
+  }
+}
+
+function openBatchLogisticsV525(importNumber) {
+  if (batchMaintenanceBusyV525 || document.getElementById("batchLogisticsV525")) return;
+  const batch = findBatchMaintenanceTargetV525(importNumber);
+  if (!batch) return window.alert("找不到这个进口编号，请同步后再检查。");
+  const dialog = document.createElement("dialog");
+  dialog.id = "batchLogisticsV525";
+  dialog.className = "batch-logistics-v525";
+  dialog.setAttribute("aria-labelledby","batchLogisticsTitleV525");
+  dialog.innerHTML = `<form>
+    <h3 id="batchLogisticsTitleV525">修正物流 · ${escapeHTML(batch.importNumber)}</h3>
+    <p>保留原进口编号、库存数量和成本。</p>
+    <label>装柜日期<input name="containerDate" placeholder="dd-mm-yyyy" maxlength="10" inputmode="numeric"></label>
+    <label>抵达日期<input name="arrivalDate" placeholder="dd-mm-yyyy" maxlength="10" inputmode="numeric"></label>
+    <label>国内运输单号<input name="trackingNumber" maxlength="300"></label>
+    <label>海外运输单号 / 本地单号<input name="overseasTrackingNumber" maxlength="300"></label>
+    <div role="status" aria-live="polite"></div>
+    <div class="batch-logistics-actions-v525"><button class="ghost-btn" type="button">取消</button><button class="primary-btn" type="submit">保存</button></div>
+  </form>`;
+  const form = dialog.querySelector("form"), cancel = form.querySelector('[type="button"]'),
+    save = form.querySelector('[type="submit"]'), status = form.querySelector('[role="status"]');
+  const fields = ["containerDate","arrivalDate","trackingNumber","overseasTrackingNumber"];
+  fields.forEach(key => { form.elements.namedItem(key).value = batch[key] ?? ""; });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("cancel", event => { if (batchMaintenanceBusyV525) event.preventDefault(); });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (batchMaintenanceBusyV525) return;
+    const values = Object.fromEntries(fields.map(key => [key,form.elements.namedItem(key).value.trim()]));
+    const changed = fields.filter(key => values[key] !== String(batch[key] ?? "").trim());
+    if (!changed.length) { status.textContent = "没有修改。"; return; }
+    const labels = {containerDate:"装柜日期",arrivalDate:"抵达日期",trackingNumber:"国内运输单号",overseasTrackingNumber:"海外运输单号 / 本地单号"};
+    if (!window.confirm("保留进口编号 "+batch.importNumber+"，保存以下修正？\n" +
+        changed.map(key => labels[key]+"："+(batch[key]||"—")+" → "+(values[key]||"—")).join("\n"))) return;
+    batchMaintenanceBusyV525 = true;
+    cancel.disabled = save.disabled = true;
+    fields.forEach(key => { form.elements.namedItem(key).readOnly = true; });
+    save.textContent = "保存中…";
+    status.textContent = "正在写入云端…";
+    try {
+      const result = await commitImportBatchMaintenanceV525(batch,"logistics",values);
+      dialog.close();
+      if (result.refreshed && normalizeBatchDeleteTokenV463(currentEditingImportNumber) === normalizeBatchDeleteTokenV463(batch.importNumber)) {
+        // Refresh the locked header without invoking the import-form save path.
+        const lookup = document.getElementById("batchLookupInput");
+        if (lookup) { lookup.value = batch.importNumber; loadBatchByNumber(); }
+      }
+      window.alert(result.refreshed ? "物流资料已保存，进口编号保持 "+batch.importNumber+"。" :
+        "物流资料已存到云端，本机尚未刷新。请等同步完成。");
+    } catch (error) {
+      status.textContent = "无法确认保存："+(error.message || error);
+    } finally {
+      batchMaintenanceBusyV525 = false;
+      cancel.disabled = save.disabled = false;
+      fields.forEach(key => { form.elements.namedItem(key).readOnly = false; });
+      save.textContent = "保存";
     }
-    saveProducts(beforeDeleteProductsV228);
-    saveImports(beforeDeleteImportsV228);
-    saveBatches(beforeDeleteBatchesV228);
-    if (deleteStatusV228) deleteStatusV228.textContent = `删除未同步成功，已恢复本机资料：${error?.message || error}`;
-    alert(`删除 ${batch.importNumber} 未成功同步到 Google Sheet。
-
-系统已恢复本机资料，不会假装删除成功。
-
-原因：${error?.message || error}`);
-    renderBatchSuggestions();
-    renderBatchList();
-    renderInventoryManagementList();
-    renderDashboard();
-    refreshInventorySummaryViewsV464({ renderVisibleResults: true, renderMaster: true });
-    return;
-  }
-
-  if (
-    String(currentEditingImportNumber || "").toLowerCase() ===
-    String(batch.importNumber || "").toLowerCase()
-  ) {
-    resetBatchForm();
-  }
-
-  renderBatchSuggestions();
-  clearRecentImportDeleteViewV234(batch.importNumber);
-  renderInventoryManagementList();
-  renderDashboard();
-  refreshInventorySummaryViewsV464({ renderVisibleResults: true, renderMaster: true });
-  renderProductPrefixRulesV181();
-
-  const successStatusV234 = document.getElementById("batchStatusText");
-  if (successStatusV234) {
-    successStatusV234.textContent =
-      `成功删除进口编号 ${batch.importNumber}，并已确认同步到 Google Sheet。${removedOrphanProductIdsV249.length ? ` 已清理 ${removedOrphanProductIdsV249.length} 个零库存孤立产品。` : ""} 对应产品如已无其他进口／库存／历史占用，产品前缀与类别已自动重新检查并解锁。`;
-  }
-  window.alert(`✓ 成功删除进口编号 ${batch.importNumber}。\n\n已确认云端删除完成；其他进口编号及产品既有买卖／库存进出历史记录均保留。`);
+  });
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }
 
 
@@ -10187,7 +9910,7 @@ function loadBatchByNumber() {
     document.getElementById("batchStatusText").textContent =
       getCostRepairModeEnabled()
         ? `已载入进口编号 ${batch.importNumber}。Data Repair 已开启：只允许修改后续物流/马来西亚资料；内地核心资料仍锁定。`
-        : `已载入进口编号 ${batch.importNumber}。此进口记录已锁定，只能阅读；原成本修正请使用下方专用入口。`;
+        : `已载入进口编号 ${batch.importNumber}。此进口记录已锁定；日期或运输单号请用最近进口记录上的「修正物流」。原成本请使用专用入口。`;
   }
 
   input.value = batch.importNumber;
@@ -16233,6 +15956,7 @@ function renderBatchList() {
           <div class="import-number-line"><span>进口编号</span>${batch.importNumber ? `<button class="recent-batch-copy-value" type="button" data-copy-value="${escapeHTML(batch.importNumber)}" onclick="copyRecentBatchValue(this, '进口编号')" title="点击复制进口编号">${escapeHTML(batch.importNumber)}</button>` : `<strong>-</strong>`}</div>
         </div>
         <div class="batch-card-buttons">
+          ${batch.importNumber ? `<button class="small-btn" type="button" data-import-logistics-v525="${escapeHTML(batch.importNumber)}" onclick="openBatchLogisticsV525(this.dataset.importLogisticsV525)">修正物流</button>` : ""}
           ${batch.importNumber ? `<button class="small-btn" type="button" onclick="copyBatchAsNewDraftV221('${escapeHTML(batch.importNumber)}')">复制</button>` : ""}
           ${batch.importNumber ? `<button class="small-btn delete-btn" type="button" data-delete-import-v251="${escapeHTML(batch.importNumber)}" onclick="deleteBatchByNumber('${escapeHTML(batch.importNumber)}')">删除</button>` : ""}
         </div>
