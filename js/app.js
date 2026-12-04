@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.5 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.6 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.5 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.6 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16441,6 +16441,15 @@ function getLatestBatchPotFeeV509(latest, productId) {
   return Math.max(0,Number(amount) || 0);
 }
 
+// Use the displayed RM precision for the VND label; leave cost math unrounded.
+function getVndPotLabelV526(pot) {
+  return Math.round(Math.max(0, Number(pot) || 0) * 100) > 0 ? "含盆" : "不含盆";
+}
+
+function getVndLocalCostLabelV526(pot, freight) {
+  return getVndPotLabelV526(pot) + (Number(freight) > 0 ? "＋本地运费" : "，不含本地运费");
+}
+
 function getLatestImportCostDisplayV499(latest, freight, productId) {
   const { currency, unitCost } = latest;
   const hasCost = Number.isFinite(unitCost) && unitCost > 0;
@@ -16449,8 +16458,10 @@ function getLatestImportCostDisplayV499(latest, freight, productId) {
   if(state?.freightProducts)freight=isSellerShippingResponsibilityV439()?(state.freightBatches?.[latest.importId]??state.originalFreight?.[productId]??0):0;
   const pot = getLatestBatchPotFeeV509(latest, productId);
   const localFreight = Math.max(0, Number(freight) || 0);
-  const totalLabel = localFreight > 0 ? "含盆＋本地运费"
-    : isSellerShippingResponsibilityV439() ? "含盆" : "含盆，不含本地运费";
+  const totalLabel = String(currency || "").trim().toUpperCase() === "VND"
+    ? getVndLocalCostLabelV526(pot, localFreight)
+    : localFreight > 0 ? "含盆＋本地运费"
+      : isSellerShippingResponsibilityV439() ? "含盆" : "含盆，不含本地运费";
   return { hasCost, canEditPot, currency, pot, freight:localFreight, totalLabel,
     total:unitCost + pot + localFreight };
 }
@@ -16464,7 +16475,12 @@ function renderCostCommissionRowV524(commission) {
 function renderLatestImportCostV480(latest, freight, productId, commission = 0) {
   if (!latest) return "";
   const { unitCost } = latest;
-  const { hasCost, canEditPot, pot, freight: chargeableFreight, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
+  const { hasCost, canEditPot, currency, pot, freight: chargeableFreight, totalLabel, total } = getLatestImportCostDisplayV499(latest, freight, productId);
+  const vnd = String(currency || "").trim().toUpperCase() === "VND";
+  const subtotalLabel = vnd ? getVndPotLabelV526(pot) + "成本" : "含盆成本";
+  const displayTotalLabel = commission > 0.0001
+    ? (vnd ? totalLabel + "（含主播佣金）" : "总成本（含主播佣金）")
+    : totalLabel;
   const money = value => hasCost ? formatMoney(value, "RM ") : "—";
   const freightSettings = getMinimumPriceRulesV160().vndPotFeesV508;
   const configuredFreight = freightSettings?.freightBatches?.[latest.importId] ?? freightSettings?.originalFreight?.[productId] ?? freight;
@@ -16476,8 +16492,8 @@ function renderLatestImportCostV480(latest, freight, productId, commission = 0) 
       ${renderCostFreightRowV523(configuredFreight, isSellerShippingResponsibilityV439(),
         `data-pot-import-id="${escapeHTML(latest.importId)}"`)}
       ${renderCostCommissionRowV524(commission)}
-      ${chargeableFreight > 0 ? `<div><span>含盆成本</span><strong>${money(unitCost + pot)}</strong></div>` : ""}
-      <div class="cost-total-v421"><span>${commission > 0.0001 ? "总成本（含主播佣金）" : totalLabel}</span><strong>${money(total + commission)}</strong></div>
+      ${chargeableFreight > 0 ? `<div><span>${subtotalLabel}</span><strong>${money(unitCost + pot)}</strong></div>` : ""}
+      <div class="cost-total-v421"><span>${displayTotalLabel}</span><strong>${money(total + commission)}</strong></div>
     </div>
     ${hasCost ? "" : '<p class="latest-import-context-v480">此批入库成本缺失</p>'}
   </section>`;
@@ -16577,6 +16593,11 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
   const extras = Math.max(0, Number(info.potCost) || 0) + Math.max(0, Number(info.freight) || 0) + commission;
   const total = Math.max(0, Number(info.averageCost) || 0) + extras;
   const { latest, previous } = getImportCostComparisonV483(product);
+  const averageIsVnd = isVndProductV205(product);
+  const averageLabel = averageIsVnd ? "平均成本（不含盆）" : "平均成本（不含本地配送）";
+  const averageTotalLabel = averageIsVnd
+    ? "总成本 · " + getVndLocalCostLabelV526(info.potCost, info.freight) + (commission > 0.0001 ? "（含主播佣金）" : "")
+    : "总成本";
   existingOverlay?.remove();
   const overlay = document.createElement("div");
   overlay.id = "productCostBreakdownOverlayV421";
@@ -16596,9 +16617,9 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
             ${renderCostFreightRowV523(getMinimumPriceRulesV160().vndPotFeesV508?.freightProducts?.[id] ?? info.freight,
               includeFreightV439, `data-pot-product-id="${escapeHTML(id)}"`)}
             ${renderCostCommissionRowV524(commission)}
-            <div class="cost-subtotal-v421"><span>共</span><strong>${formatMoney(extras, "RM ")}</strong></div>
-            <div><span>平均成本（不含本地配送）</span><strong style="color:var(--danger)">${formatMoney(info.averageCost, "RM ")}</strong></div>
-            <div class="cost-total-v421"><span>总成本</span><strong>${formatMoney(total, "RM ")}</strong></div>
+            <div class="cost-subtotal-v421"><span>${averageIsVnd ? "附加成本小计" : "共"}</span><strong>${formatMoney(extras, "RM ")}</strong></div>
+            <div><span>${averageLabel}</span><strong style="color:var(--danger)">${formatMoney(info.averageCost, "RM ")}</strong></div>
+            <div class="cost-total-v421"><span>${averageTotalLabel}</span><strong>${formatMoney(total, "RM ")}</strong></div>
           </div>
         </div>
         <div class="product-cost-breakdown-latest-v513">
@@ -22074,7 +22095,7 @@ function renderProductAverageCostV469(product, originIndex, profitInfo, latestCo
   const vnd = isVndProductV205(product, originIndex);
   const label = latestCost?.hasCost ? latestCost.totalLabel : "最新一批成本";
   const total = latestCost?.hasCost ? formatMoney(latestCost.total, "RM ") : "—";
-  const baseLabel = vnd ? "平均原成本（VND不含盆）" : "平均原成本（不含运费）";
+  const baseLabel = vnd ? "平均原成本（不含盆）" : "平均原成本（不含运费）";
   return `<span class="average-cost-mobile-heading-v478">${vnd ? "平均原成本（VND）" : "平均原成本"}</span><span class="average-cost-split-v469">
     <span class="average-cost-part-v469"><small><span class="cost-label-desktop-v478">${baseLabel}</span><span class="cost-label-mobile-v478">${vnd ? "不含盆" : "不含运费"}</span></small><strong>${formatMoney(cost, "RM ")}</strong></span>
     <span class="average-cost-part-v469 displayed-cost-total-v500"><small>${label}</small><strong>${total}</strong></span>
