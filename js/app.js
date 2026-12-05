@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.6 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.8 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.6 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.8 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -10948,6 +10948,7 @@ function buildImportHistoryCard(batch, items, options = {}) {
         )}
         <span class="history-import-item-count-v428">· ${formatNumber(itemCountV428)} 项</span>
       </div>
+      <div class="history-readonly-note">进口记录日期：${escapeHTML(getHistoryImportTransactionDate(batch) || "-")}</div>
       <div class="history-meta-grid history-meta-grid-v427">
         <div><span>装柜日期</span><strong>${escapeHTML(batch.containerDate || "-")}</strong></div>
         <div><span>抵达日期</span><strong>${escapeHTML(batch.arrivalDate || "-")}</strong></div>
@@ -12326,6 +12327,94 @@ function getHistoryImportTransactionDate(batch, item = null) {
   return "";
 }
 
+// Use the same dates shown in History. Sort only the displayed records.
+function getHistoryOrderKeyV527(date, time, createdAt) {
+  const day = parseDDMMYYYY(date);
+  const clock = /^(\d{2}):(\d{2})$/.exec(String(time || ""));
+  const created = Date.parse(String(createdAt || ""));
+  return {
+    day,
+    minute:clock ? Number(clock[1])*60 + Number(clock[2]) : -1,
+    created:Number.isFinite(created) ? created : 0
+  };
+}
+
+function compareHistoryOrderV527(a, b) {
+  return a.day - b.day || a.minute - b.minute || a.created - b.created;
+}
+
+function getHistoryImportOrderV527(batch, item = null) {
+  const date = getHistoryImportTransactionDate(batch, item);
+  const createdAt = item?.createdAt || batch?.createdAt;
+  const created = Date.parse(String(createdAt || ""));
+  const local = Number.isFinite(created) ? new Date(created + 8*3600000).toISOString() : "";
+  return getHistoryOrderKeyV527(date, local.slice(11,16), createdAt);
+}
+
+function getHistoryAdjustmentOrderV527(adjustment) {
+  return getHistoryOrderKeyV527(historyAdjustmentEventDateV134(adjustment),
+    historyAdjustmentTimeV131(adjustment), adjustment.createdAt);
+}
+
+function compareHistoryImportsV527(a, b) {
+  return compareHistoryOrderV527(getHistoryImportOrderV527(a), getHistoryImportOrderV527(b));
+}
+
+function compareHistoryAdjustmentsV527(a, b) {
+  return compareHistoryOrderV527(getHistoryAdjustmentOrderV527(a), getHistoryAdjustmentOrderV527(b));
+}
+
+function renderHistoryTimelineV527(events, showGroups = false) {
+  const sorted = events.sort((a,b) => a.group - b.group || compareHistoryOrderV527(a.order,b.order));
+  if (!showGroups) return sorted.map(event => event.html).join("");
+  return renderHistoryGroupV527("进口记录",sorted.filter(event => event.group === 0).map(event => event.html).join("")) +
+    renderHistoryGroupV527("卖出／库存异动",sorted.filter(event => event.group === 1).map(event => event.html).join(""));
+}
+
+function renderHistoryGroupV527(label, html) {
+  return html ? `<section class="history-day-section"><div class="history-day-section-title"><strong>${label}</strong></div>${html}</section>` : "";
+}
+
+function renderHistoryBatchResultsV527(batches, range, importComparison) {
+  const ordered = [...batches].sort(compareHistoryImportsV527);
+  const importHtml = ordered.filter(batch => !range ||
+    isDateWithinHistoryRange(getHistoryImportTransactionDate(batch),range)).map(batch => {
+      const items = getBatchItemsForDisplay(batch);
+      importComparison?.matches.push({batch,items});
+      return buildImportHistoryCard(batch,items,{showRelatedBatches:false});
+    }).join("");
+  if (getHistoryTypeV508() === "imports") return importHtml || '<div class="empty-state">没有符合的进口记录</div>';
+  const batchNumbers = new Set(ordered.map(batch => String(batch.importNumber || "").trim().toLowerCase()).filter(Boolean));
+  const adjustments = getHistoryRelevantAdjustments({range}).filter(row =>
+    batchNumbers.has(String(row.importNumber || "").trim().toLowerCase())).sort(compareHistoryAdjustmentsV527);
+  return (renderHistoryGroupV527("进口记录",importHtml)+
+    renderHistoryGroupV527("卖出／库存异动",adjustments.length ? buildDailyStockAdjustmentHtml(adjustments) : "")) ||
+    '<div class="empty-state">没有符合的历史资料</div>';
+}
+
+function buildCompactHistoryImportV527(batch, item, importNumber, unitCost) {
+  const quantities = getHistoryItemQuantities(item);
+  const date = getHistoryImportTransactionDate(batch, item);
+  const arrival = normalizeDateToDDMMYYYY(item.arrivalDate || batch.arrivalDate || "");
+  return `<article class="product-history-compact-card">
+    <div class="history-readonly-note">进口记录日期：${escapeHTML(date || "-")}</div>
+    <div class="product-history-compact-grid">
+      <div class="product-history-import-number"><span>进口编号</span><strong>${buildHistoryImportNumberButton(importNumber)}</strong></div>
+      <div class="product-history-arrival-date"><span>抵达日期</span><strong>${escapeHTML(arrival || "-")}</strong></div>
+      <div class="product-history-original-qty"><span>原进口数量</span><strong>${formatNumber(quantities.originalQuantity)}</strong></div>
+      <div class="product-history-unit-cost"><span>原每棵成本</span><strong>${formatMoney(unitCost, "RM ")}</strong></div>
+    </div>
+  </article>`;
+}
+
+function buildHistoryAdjustmentEventV527(adjustment, item = null, importNumber = "") {
+  const display = {...adjustment,
+    productName:adjustment.productName || item?.productName || item?.name,
+    productId:adjustment.productId || item?.productId,
+    importNumber:adjustment.importNumber || importNumber};
+  return {group:1,order:getHistoryAdjustmentOrderV527(display),html:buildDailyStockAdjustmentHtml([display])};
+}
+
 function getHistorySingleDateEventCount(
   selectedDate,
   keyword = ""
@@ -12380,11 +12469,12 @@ function getHistorySingleDateEventCount(
 function renderHistorySingleDateSection(
   selectedDate,
   keyword = "",
-  importComparison = null
+  importComparison = null,
+  group = "imports"
 ) {
   const normalizedKeyword = String(keyword || "").trim();
 
-  const incomingMatches = getBatches()
+  const incomingMatches = (group === "imports" ? getBatches() : [])
     .map(batch => {
       if (
         getHistoryImportTransactionDate(batch) !==
@@ -12426,15 +12516,11 @@ function renderHistorySingleDateSection(
       };
     })
     .filter(Boolean)
-    .sort((a, b) =>
-      String(b.batch.createdAt || "").localeCompare(
-        String(a.batch.createdAt || "")
-      )
-    );
+    .sort((a,b) => compareHistoryImportsV527(a.batch,b.batch));
 
   importComparison?.matches.push(...incomingMatches);
 
-  const adjustments = getHistoryTypeV508() === "imports" ? [] :
+  const adjustments = group === "imports" ? [] :
     getDailyStockAdjustments(
       selectedDate,
       normalizedKeyword
@@ -12444,23 +12530,8 @@ function renderHistorySingleDateSection(
     return "";
   }
 
-  const incomingTotals = incomingMatches.reduce(
-    (summary, match) => {
-      summary.batchCount += 1;
-      summary.itemCount += match.items.length;
-      summary.quantity += match.items.reduce(
-        (sum, item) =>
-          sum + getSafeDisplayOriginalQuantity(item),
-        0
-      );
-      return summary;
-    },
-    {
-      batchCount: 0,
-      itemCount: 0,
-      quantity: 0
-    }
-  );
+  const incomingQuantity = incomingMatches.reduce((total, match) =>
+    total + match.items.reduce((sum,item) => sum + getSafeDisplayOriginalQuantity(item),0),0);
 
   const adjustmentTotals = adjustments.reduce(
     (summary, adjustment) => {
@@ -12490,50 +12561,19 @@ function renderHistorySingleDateSection(
           共 ${formatNumber(
             incomingMatches.length +
             adjustments.filter(adjustment => Math.trunc(Number(adjustment.delta) || 0) !== 0).length
-          )} 项${getHistoryTypeV508() === "imports" ? "进口" : "进出"}记录 ·
-          进 ${formatNumber(incomingTotals.quantity)}
-          ${getHistoryTypeV508() === "imports" ? "" : ` · 出 ${formatNumber(adjustmentTotals.outQuantity)} · 修改增加 ${formatNumber(adjustmentTotals.increaseQuantity)}`}
+          )} 项${group === "imports" ? "进口" : "进出"}记录 ·
+          进 ${formatNumber(incomingQuantity)}
+          ${group === "imports" ? "" : ` · 出 ${formatNumber(adjustmentTotals.outQuantity)} · 修改增加 ${formatNumber(adjustmentTotals.increaseQuantity)}`}
         </span>
       </div>
 
-      ${
-        incomingMatches.length
-          ? `
-            <section class="history-day-section">
-              <div class="history-day-section-title">
-                <strong>进口记录</strong>
-                <span>
-                  ${formatNumber(incomingTotals.batchCount)} 批 ·
-                  ${formatNumber(incomingTotals.itemCount)} 种产品
-                </span>
-              </div>
-
-              ${incomingMatches.map(match =>
-                buildImportHistoryCard(
-                  match.batch,
-                  match.items,
-                  { showRelatedBatches: false }
-                )
-              ).join("")}
-            </section>
-          `
-          : ""
-      }
-
-      ${
-        adjustments.length
-          ? `
-            <section class="history-day-section">
-              <div class="history-day-section-title">
-                <strong>出／修改｜库存异动</strong>
-                <span>${formatNumber(adjustments.length)} 笔</span>
-              </div>
-
-              ${buildDailyStockAdjustmentHtml(adjustments)}
-            </section>
-          `
-          : ""
-      }
+      <div class="history-day-section">${renderHistoryTimelineV527([
+        ...incomingMatches.map(match => ({
+          group:0,order:getHistoryImportOrderV527(match.batch),
+          html:buildImportHistoryCard(match.batch,match.items,{showRelatedBatches:false})
+        })),
+        ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment))
+      ])}</div>
     </section>
   `;
 }
@@ -12660,16 +12700,6 @@ function renderCompactProductHistoryByRange(
                   range
                 )
               );
-            })
-            .sort((a, b) => {
-              const dayDiff = parseDDMMYYYY(historyAdjustmentEventDateV134(a)) -
-                parseDDMMYYYY(historyAdjustmentEventDateV134(b));
-              if (dayDiff) return dayDiff;
-              const timeDiff = String(historyAdjustmentTimeV131(a) || "").localeCompare(
-                String(historyAdjustmentTimeV131(b) || "")
-              );
-              if (timeDiff) return timeDiff;
-              return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
             });
 
         const importTransactionInRange =
@@ -12697,34 +12727,7 @@ function renderCompactProductHistoryByRange(
         itemEntries
       };
     })
-    .filter(Boolean)
-    .sort((a, b) => {
-      const aLatestAdjustment = Math.max(
-        0,
-        ...a.itemEntries.flatMap(entry =>
-          entry.adjustments.map(adjustment =>
-            parseDDMMYYYY(historyAdjustmentEventDateV134(adjustment)) || 0
-          )
-        )
-      );
-
-      const bLatestAdjustment = Math.max(
-        0,
-        ...b.itemEntries.flatMap(entry =>
-          entry.adjustments.map(adjustment =>
-            parseDDMMYYYY(historyAdjustmentEventDateV134(adjustment)) || 0
-          )
-        )
-      );
-
-      const aImportTransaction =
-        parseDDMMYYYY(getHistoryImportTransactionDate(a.batch)) || 0;
-      const bImportTransaction =
-        parseDDMMYYYY(getHistoryImportTransactionDate(b.batch)) || 0;
-
-      return Math.max(aLatestAdjustment, aImportTransaction) -
-        Math.max(bLatestAdjustment, bImportTransaction);
-    });
+    .filter(Boolean);
 
   if (!productMatches.length) {
     return false;
@@ -12794,15 +12797,7 @@ function renderCompactProductHistoryByRange(
       return txTime && txTime >= startTimeV235 && txTime <= endTimeV235;
     });
     if (shipmentMatchesV235.length) {
-      output.innerHTML = shipmentMatchesV235
-        .slice()
-        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-        .map(batch => {
-          const items = getBatchItemsForDisplay(batch);
-          importComparison?.matches.push({batch, items});
-          return buildImportHistoryCard(batch, items, { showRelatedBatches: false });
-        })
-        .join("");
+      output.innerHTML = renderHistoryBatchResultsV527(shipmentMatchesV235,range,importComparison);
       return;
     }
   }
@@ -12830,125 +12825,13 @@ function renderCompactProductHistoryByRange(
     </div>
   `;
 
-  const compactRows = productMatches.flatMap(match =>
-    match.itemEntries.map(entry => {
-      const item = entry.item;
-      const quantities =
-        getHistoryItemQuantities(item);
-
-      const arrivalDate =
-        normalizeDateToDDMMYYYY(
-          item.arrivalDate ||
-          match.batch.arrivalDate ||
-          ""
-        ) || "-";
-
-      const adjustmentRows = entry.adjustments.length
-        ? `
-          <div class="product-history-adjustments">
-            ${entry.adjustments.map(adjustment => {
-              const delta = Math.trunc(
-                Number(adjustment.delta) || 0
-              );
-              const signedDelta = delta > 0
-                ? `+${formatNumber(delta)}`
-                : formatNumber(delta);
-              const actionLabel = getHistoryAdjustmentLabel(adjustment);
-              // V11.4: every visible stock adjustment carries its own remark,
-              // including exact-product + date-range History views.
-              const note = getUserVisibleAdjustmentNote(adjustment);
-
-              return `
-                <div class="product-history-adjustment ${
-                  delta >= 0 ? "increase" : "decrease"
-                }">
-                  <div class="history-record-main-v170">
-                    <strong class="product-history-adjustment-date">
-                      ${escapeHTML(historyAdjustmentDateTimeV131(adjustment))}
-                    </strong>
-                    <span class="product-identity-v167 product-history-identity-v167"><button type="button"
-                          class="product-history-adjustment-product history-copy-product history-copy-product-inline"
-                          data-history-product="${escapeHTML(
-                            adjustment.productName ||
-                            item.name ||
-                            item.productName ||
-                            "未命名产品"
-                          )}"
-                          data-history-copy-only="true"
-                          title="点击复制产品名称">
-                    ${escapeHTML(
-                      adjustment.productName ||
-                      item.name ||
-                      item.productName ||
-                      "未命名产品"
-                    )}
-                  </button>
-                  ${buildProductIdCopyButtonV166(
-                    adjustment.productId || item.productId,
-                    "history-product-id-v166"
-                  )}
-                    </span>
-                    <span class="product-history-adjustment-action">
-                      ${actionLabel}
-                    </span>
-                    <strong class="product-history-adjustment-quantity">
-                      ${signedDelta}
-                    </strong>
-                  </div>
-                  ${buildHistorySalesFinancialHtmlV134(adjustment)}
-                  <span class="product-history-adjustment-note">${buildHistoryAdjustmentNoteContentV149(adjustment)}</span>
-                  ${buildHistoryAdjustmentMetaV173(adjustment, entry.importNumber)}
-                </div>
-              `;
-            }).join("")}
-          </div>
-        `
-        : "";
-
-      return `
-        <article class="product-history-compact-card">
-          <div class="product-history-compact-grid">
-            <div class="product-history-import-number">
-              <span>进口编号</span>
-              <strong>
-                ${buildHistoryImportNumberButton(
-                  entry.importNumber
-                )}
-              </strong>
-            </div>
-
-            <div class="product-history-arrival-date">
-              <span>抵达日期</span>
-              <strong>
-                ${escapeHTML(arrivalDate)}
-              </strong>
-            </div>
-
-            <div class="product-history-original-qty">
-              <span>原进口数量</span>
-              <strong>
-                ${formatNumber(
-                  quantities.originalQuantity
-                )}
-              </strong>
-            </div>
-
-            <div class="product-history-unit-cost">
-              <span>原每棵成本</span>
-              <strong>
-                ${formatMoney(
-                  Number(item.unitCost) || 0,
-                  "RM "
-                )}
-              </strong>
-            </div>
-          </div>
-
-          ${adjustmentRows}
-        </article>
-      `;
-    })
-  ).join("");
+  const compactRows = renderHistoryTimelineV527(productMatches.flatMap(({batch,itemEntries}) =>
+    itemEntries.flatMap(({item,importNumber,adjustments,importTransactionInRange}) => [
+      ...(importTransactionInRange ? [{group:0,order:getHistoryImportOrderV527(batch,item),
+        html:buildCompactHistoryImportV527(batch,item,importNumber,Number(item.unitCost) || 0)}] : []),
+      ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment,item,importNumber))
+    ])
+  ), getHistoryTypeV508() === "all");
 
   const exactHistoryProduct = String(
     document.getElementById("historyLookupInput")?.dataset?.exactHistoryProduct || ""
@@ -12985,13 +12868,7 @@ function renderHistorySalesSourceLookupV149(keyword, range, output) {
   const lots = range ? getHistoryNetSoldLots({ range, source: sourceKeyword }) : allSourceLots;
   const adjustments = lots
     .map(lot => ({ ...lot.adjustment, delta: -Math.max(0, Number(lot.remainingQuantity) || 0) }))
-    .sort((a, b) => {
-      const dayDiff = parseDDMMYYYY(historyAdjustmentEventDateV134(a)) - parseDDMMYYYY(historyAdjustmentEventDateV134(b));
-      if (dayDiff) return dayDiff;
-      const timeDiff = String(historyAdjustmentTimeV131(a) || "").localeCompare(String(historyAdjustmentTimeV131(b) || ""));
-      if (timeDiff) return timeDiff;
-      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
-    });
+    .sort(compareHistoryAdjustmentsV527);
   const dateText = range ? (range.isSingleDay ? range.startDate : `${range.startDate} 至 ${range.endDate}`) : "全部历史";
   const groups = new Map();
   adjustments.forEach(adjustment => {
@@ -13054,6 +12931,19 @@ function renderImportHistoryByRange(
     return;
   }
 
+  // A batch lookup can match sales in this range even if its import was earlier.
+  const batchKeyword = String(keyword || "").trim();
+  if (batchKeyword && !isOriginalCostOnlySearchV218(batchKeyword) && !parseUnifiedProductSearchQueryV454(batchKeyword).strictPrefix) {
+    const matchedBatches = getBatches().filter(batch =>
+      String(batch.importNumber || "").trim().toLowerCase() === batchKeyword.toLowerCase() ||
+      shipmentLocalNumberMatchesV235(getBatchShipmentLocalNumberV235(batch),batchKeyword));
+    if (matchedBatches.length) {
+      output.innerHTML = renderHistoryBatchResultsV527(matchedBatches,range,importComparison);
+      if (matchedBatches.length === 1) output.innerHTML += buildHistorySoldCostSummary({range,importNumber:matchedBatches[0].importNumber});
+      return;
+    }
+  }
+
   if (
     String(keyword || "").trim() &&
     renderCompactProductHistoryByRange(
@@ -13066,15 +12956,12 @@ function renderImportHistoryByRange(
     return;
   }
 
-  const sections = getHistoryRangeDates(range)
-    .map(date =>
-      renderHistorySingleDateSection(
-        date,
-        keyword,
-        importComparison
-      )
-    )
-    .filter(Boolean);
+  const dates = getHistoryRangeDates(range);
+  const imports = dates.map(date => renderHistorySingleDateSection(date,keyword,importComparison,"imports")).join("");
+  const adjustments = getHistoryTypeV508() === "imports" ? "" :
+    dates.map(date => renderHistorySingleDateSection(date,keyword,null,"adjustments")).join("");
+  const sections = getHistoryTypeV508() === "imports" ? imports :
+    renderHistoryGroupV527("进口记录",imports) + renderHistoryGroupV527("卖出／库存异动",adjustments);
 
   const filterText = String(keyword || "").trim()
     ? ` · 产品筛选：${escapeHTML(String(keyword).trim())}`
@@ -13098,7 +12985,7 @@ function renderImportHistoryByRange(
     return;
   }
 
-  const eventCount = getHistoryRangeDates(range)
+  const eventCount = dates
     .reduce(
       (total, date) =>
         total +
@@ -13110,7 +12997,7 @@ function renderImportHistoryByRange(
     );
 
   output.innerHTML = range.isSingleDay
-    ? sections.join("")
+    ? sections
     : `
       <div class="history-date-summary">
         <strong>${escapeHTML(dateLabel)}</strong>
@@ -13119,7 +13006,7 @@ function renderImportHistoryByRange(
           ${filterText}
         </span>
       </div>
-      ${sections.join("")}
+      ${sections}
       ${buildHistorySoldCostSummary({
         range,
         keyword,
@@ -13163,10 +13050,10 @@ function renderSalesOnlyHistoryV508(startDate, endDate, input, output) {
     if (!byDate.has(date)) byDate.set(date,[]);
     byDate.get(date).push({...lot.adjustment,delta:-Math.max(0,Number(lot.remainingQuantity)||0)});
   }
-  const rows = [...byDate.entries()].sort(([a],[b]) => parseDDMMYYYY(b)-parseDDMMYYYY(a)).map(([date,adjustments]) =>
+  const rows = [...byDate.entries()].sort(([a],[b]) => parseDDMMYYYY(a)-parseDDMMYYYY(b)).map(([date,adjustments]) =>
     `<section class="history-range-day"><div class="history-range-day-header">
       <strong>${escapeHTML(date)}</strong><span>卖出记录 ${formatNumber(adjustments.length)} 笔</span>
-      </div>${buildDailyStockAdjustmentHtml(adjustments)}</section>`).join("");
+      </div>${buildDailyStockAdjustmentHtml(adjustments.sort(compareHistoryAdjustmentsV527))}</section>`).join("");
   output.innerHTML = (rows || '<div class="empty-state">没有符合的卖出记录</div>') + buildHistorySoldCostSummary(options);
 }
 
@@ -13222,17 +13109,8 @@ function renderImportHistoryNowV134(importComparison = null) {
   );
 
   if (exactBatch) {
-    const items = getBatchItemsForDisplay(exactBatch);
-    importComparison?.matches.push({batch:exactBatch, items});
-    output.innerHTML =
-      buildImportHistoryCard(
-        exactBatch,
-        items,
-        { showRelatedBatches: false }
-      ) +
-      buildHistorySoldCostSummary({
-        importNumber: exactBatch.importNumber
-      });
+    output.innerHTML = renderHistoryBatchResultsV527([exactBatch],null,importComparison) +
+      buildHistorySoldCostSummary({importNumber:exactBatch.importNumber});
     return;
   }
 
@@ -13240,30 +13118,10 @@ function renderImportHistoryNowV134(importComparison = null) {
     shipmentLocalNumberMatchesV235(getBatchShipmentLocalNumberV235(batch), keyword)
   );
 
-  if (shipmentBatchMatchesV235.length === 1) {
-    const matchedBatch = shipmentBatchMatchesV235[0];
-    const items = getBatchItemsForDisplay(matchedBatch);
-    importComparison?.matches.push({batch:matchedBatch, items});
-    output.innerHTML =
-      buildImportHistoryCard(
-        matchedBatch,
-        items,
-        { showRelatedBatches: false }
-      ) +
-      buildHistorySoldCostSummary({ importNumber: matchedBatch.importNumber });
-    return;
-  }
-
-  if (shipmentBatchMatchesV235.length > 1) {
-    output.innerHTML = shipmentBatchMatchesV235
-      .slice()
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-      .map(batch => {
-        const items = getBatchItemsForDisplay(batch);
-        importComparison?.matches.push({batch, items});
-        return buildImportHistoryCard(batch, items, { showRelatedBatches: false });
-      })
-      .join("");
+  if (shipmentBatchMatchesV235.length) {
+    output.innerHTML = renderHistoryBatchResultsV527(shipmentBatchMatchesV235,null,importComparison);
+    if (shipmentBatchMatchesV235.length === 1)
+      output.innerHTML += buildHistorySoldCostSummary({importNumber:shipmentBatchMatchesV235[0].importNumber});
     return;
   }
 
@@ -13272,19 +13130,8 @@ function renderImportHistoryNowV134(importComparison = null) {
   );
 
   if (partialBatchMatches.length === 1) {
-    const matchedBatch = partialBatchMatches[0];
-    const items = getBatchItemsForDisplay(matchedBatch);
-    importComparison?.matches.push({batch:matchedBatch, items});
-
-    output.innerHTML =
-      buildImportHistoryCard(
-        matchedBatch,
-        items,
-        { showRelatedBatches: false }
-      ) +
-      buildHistorySoldCostSummary({
-        importNumber: matchedBatch.importNumber
-      });
+    output.innerHTML = renderHistoryBatchResultsV527(partialBatchMatches,null,importComparison) +
+      buildHistorySoldCostSummary({importNumber:partialBatchMatches[0].importNumber});
     return;
   }
 
@@ -13341,16 +13188,7 @@ function renderImportHistoryNowV134(importComparison = null) {
 
     return { batch, matchingItems };
   }).filter(match => match.matchingItems.length > 0)
-    .sort((a, b) => {
-      const dateDifference =
-        parseDDMMYYYY(b.batch.containerDate) -
-        parseDDMMYYYY(a.batch.containerDate);
-
-      if (dateDifference !== 0) return dateDifference;
-      return String(b.batch.createdAt || "").localeCompare(
-        String(a.batch.createdAt || "")
-      );
-    });
+    .sort((a,b) => compareHistoryImportsV527(a.batch,b.batch));
 
   if (!productMatches.length) {
     output.innerHTML = `
@@ -13414,126 +13252,26 @@ function renderImportHistoryNowV134(importComparison = null) {
 
   const allProducts = getProducts();
 
-  const compactRows = productMatches.flatMap(match =>
-    match.matchingItems.map(item => {
-      const quantities = getHistoryItemQuantities(item);
+  const includeAdjustments = getHistoryTypeV508() !== "imports";
+  const compactRows = renderHistoryTimelineV527(productMatches.flatMap(({batch,matchingItems}) =>
+    matchingItems.flatMap(item => {
+      const importNumber = String(batch.importNumber || item.importNumber || "").trim();
       const productId = String(item.productId || "").trim();
-      const productName =
-        String(item.productName || item.name || "").trim().toLowerCase();
-
-      const product = allProducts.find(candidate => {
-        const sameId =
-          productId &&
-          candidate.id &&
-          String(candidate.id).trim() === productId;
-        const sameName =
-          !sameId &&
-          productName &&
-          String(candidate.name || "").trim().toLowerCase() ===
-            productName;
-
-        return sameId || sameName;
-      });
-
-      const importNumber =
-        String(match.batch.importNumber || item.importNumber || "").trim();
-
-      const adjustments = (getHistoryTypeV508() === "imports" ? [] : getProductStockAdjustments(product))
-        .filter(adjustment =>
-          String(adjustment.importNumber || "")
-            .trim()
-            .toLowerCase() === importNumber.toLowerCase()
-        )
-        .sort((a, b) =>
-          String(a.createdAt || "").localeCompare(
-            String(b.createdAt || "")
-          )
-        );
-
-      const adjustmentRows = adjustments.length
-        ? `
-          <div class="product-history-adjustments">
-            ${adjustments.map(adjustment => {
-              const delta = Math.trunc(Number(adjustment.delta) || 0);
-              const signedDelta = delta > 0
-                ? `+${formatNumber(delta)}`
-                : formatNumber(delta);
-
-              const actionLabel = getHistoryAdjustmentLabel(adjustment);
-              const note = getUserVisibleAdjustmentNote(adjustment);
-
-              return `
-                <div class="product-history-adjustment ${delta >= 0 ? "increase" : "decrease"}">
-                  <div class="history-record-main-v170">
-                    <strong class="product-history-adjustment-date">${escapeHTML(historyAdjustmentDateTimeV131(adjustment))}</strong>
-                    <span class="product-identity-v167 product-history-identity-v167"><button type="button"
-                          class="product-history-adjustment-product history-copy-product history-copy-product-inline"
-                          data-history-product="${escapeHTML(
-                            adjustment.productName ||
-                            item.name ||
-                            item.productName ||
-                            "未命名产品"
-                          )}"
-                          data-history-copy-only="true"
-                          title="点击复制产品名称">${escapeHTML(
-                    adjustment.productName ||
-                    item.name ||
-                    item.productName ||
-                    "未命名产品"
-                  )}</button>
-                  ${buildProductIdCopyButtonV166(
-                    adjustment.productId || item.productId,
-                    "history-product-id-v166"
-                  )}
-                    </span>
-                    <span class="product-history-adjustment-action">${actionLabel}</span>
-                    <strong class="product-history-adjustment-quantity">${signedDelta}</strong>
-                  </div>
-                  ${buildHistorySalesFinancialHtmlV134(adjustment)}
-                  <span class="product-history-adjustment-note">${buildHistoryAdjustmentNoteContentV149(adjustment)}</span>
-                  ${buildHistoryAdjustmentMetaV173(adjustment, importNumber)}
-                </div>
-              `;
-            }).join("")}
-          </div>
-        `
-        : "";
-
-      return `
-        <article class="product-history-compact-card">
-          <div class="product-history-compact-grid">
-            <div class="product-history-import-number">
-              <span>进口编号</span>
-              <strong>
-                ${buildHistoryImportNumberButton(
-                  importNumber
-                )}
-              </strong>
-            </div>
-            <div class="product-history-arrival-date">
-              <span>抵达日期</span>
-              <strong>${escapeHTML(
-                normalizeDateToDDMMYYYY(
-                  item.arrivalDate ||
-                  match.batch.arrivalDate ||
-                  ""
-                ) || "-"
-              )}</strong>
-            </div>
-            <div class="product-history-original-qty">
-              <span>原进口数量</span>
-              <strong>${formatNumber(quantities.originalQuantity)}</strong>
-            </div>
-            <div class="product-history-unit-cost">
-              <span>原每棵成本</span>
-              <strong>${formatMoney(getTrustedHistoryUnitCost(item), "RM ")}</strong>
-            </div>
-          </div>
-          ${adjustmentRows}
-        </article>
-      `;
+      const name = String(item.productName || item.name || "").trim().toLowerCase();
+      const product = includeAdjustments
+        ? allProducts.find(candidate => (productId && String(candidate.id || "").trim() === productId) ||
+          (name && String(candidate.name || "").trim().toLowerCase() === name))
+        : null;
+      const adjustments = includeAdjustments ? getProductStockAdjustments(product).filter(adjustment =>
+        String(adjustment.importNumber || "").trim().toLowerCase() === importNumber.toLowerCase()
+      ) : [];
+      return [
+        {group:0,order:getHistoryImportOrderV527(batch,item),
+          html:buildCompactHistoryImportV527(batch,item,importNumber,getTrustedHistoryUnitCost(item))},
+        ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment,item,importNumber))
+      ];
     })
-  ).join("");
+  ), getHistoryTypeV508() === "all");
 
   const consistencyWarnings = productMatches.flatMap(match => match.matchingItems)
     .map(item => buildHistoryInventoryConsistencyWarning(item))
@@ -22147,8 +21885,6 @@ function getHistorySpeciesProfitRowsV470(lots, snapshot) {
   });
   return Array.from(totals.values()).sort((a, b) =>
     Number(b.completeQuantity > 0) - Number(a.completeQuantity > 0) ||
-    (b.completeQuantity > 0 ? b.profit / b.completeQuantity : 0) -
-      (a.completeQuantity > 0 ? a.profit / a.completeQuantity : 0) ||
     b.profit - a.profit || a.label.localeCompare(b.label, "zh-Hans-CN")
   );
 }
@@ -22169,7 +21905,7 @@ function buildHistorySpeciesProfitTableV470() {
     const margin = known && row.salesAmount > 0 ? `${(row.profit / row.salesAmount * 100).toFixed(2)}%${mark}` : "—";
     return `<tr><th scope="row">${escapeHTML(row.label)}${missing > 0 ? `<small>待核对 ${formatNumber(missing, 0)} 棵</small>` : ""}</th><td>${formatNumber(row.quantity, 0)}</td><td class="${tone}">${profit}</td><td class="${tone}">${average}</td><td class="${tone}">${margin}</td></tr>`;
   }).join("");
-  return `<div class="history-species-scroll-v470"><table aria-label="按平均每棵利润由高到低的树种销售统计"><thead><tr><th scope="col">树种</th><th scope="col">销量</th><th scope="col">总利润</th><th scope="col">平均每棵利润</th><th scope="col">利润率</th></tr></thead><tbody>${body}</tbody></table></div><p>按平均每棵利润由高到低 · 沿用当前筛选及历史销售财务资料${hasMissing ? "。* 仅含财务完整部分；平均利润及利润率按该部分计算，待核对数量不作零利润。" : "。"}</p>`;
+  return `<div class="history-species-scroll-v470"><table aria-label="按总利润由高到低的树种销售统计"><thead><tr><th scope="col">树种</th><th scope="col">销量</th><th scope="col">总利润</th><th scope="col">平均每棵利润</th><th scope="col">利润率</th></tr></thead><tbody>${body}</tbody></table></div><p>按总利润由高到低 · 沿用当前筛选及历史销售财务资料${hasMissing ? "。* 仅含财务完整部分；平均利润及利润率按该部分计算，待核对数量不作零利润。" : "。"}</p>`;
 }
 
 function closeHistorySpeciesProfitV470() {
