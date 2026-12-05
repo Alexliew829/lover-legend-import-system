@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.8 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.9 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.8 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.9 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -11548,9 +11548,10 @@ function getHistoryDateRange(startValue, endValue) {
   const endDate =
     normalizeDateToDDMMYYYY(endValue);
 
-  if (!startDate && !endDate) {
-    return null;
+  if ((String(startValue || "").trim() && !startDate) || (String(endValue || "").trim() && !endDate)) {
+    return { error: "请选择正确的日期" };
   }
+  if (!startDate && !endDate) return null;
 
   // 只填写一个日期时，就查询该日期。
   const effectiveStart = startDate || endDate;
@@ -11691,7 +11692,8 @@ function getHistoryRelevantAdjustments(options = {}) {
     keyword = "",
     exactProduct = "",
     productId = "",
-    importNumber = ""
+    importNumber = "",
+    importNumbers = null
   } = options;
 
   const normalizedKeyword = String(keyword || "").trim();
@@ -11700,7 +11702,15 @@ function getHistoryRelevantAdjustments(options = {}) {
     String(exactProduct || "").trim().toLowerCase();
   const normalizedImportNumber =
     String(importNumber || "").trim().toLowerCase();
+  const batchNumbers = Array.isArray(importNumbers)
+    ? new Set(importNumbers.map(value => String(value || "").trim().toLowerCase()).filter(Boolean)) : null;
+  const isPriceQuery = normalizedKeyword && isOriginalCostOnlySearchV218(normalizedKeyword);
   const searchIndexV454 = normalizedKeyword ? getUnifiedProductSearchIndexV454() : null;
+  const batchProductKey = (number, id) =>
+    JSON.stringify([String(number || "").trim().toLowerCase(), canonicalizeProductIdV449(id)]);
+  const matchingPrices = isPriceQuery ? new Set(getImports().filter(row =>
+    originalCostMatchesBatchItemV216(row,normalizedKeyword)
+  ).map(row => batchProductKey(row.importNumber,row.productId))) : null;
 
   return getAllHistoryStockAdjustments().filter(adjustment => {
     if (
@@ -11711,11 +11721,9 @@ function getHistoryRelevantAdjustments(options = {}) {
       return false;
     }
 
-    if (normalizedImportNumber) {
-      return String(adjustment.importNumber || "")
-        .trim()
-        .toLowerCase() === normalizedImportNumber;
-    }
+    const batchNumber = String(adjustment.importNumber || "").trim().toLowerCase();
+    if (batchNumbers) return batchNumbers.has(batchNumber);
+    if (normalizedImportNumber) return batchNumber === normalizedImportNumber;
 
     if (normalizedProductId) {
       return String(adjustment.productId || "")
@@ -11729,6 +11737,7 @@ function getHistoryRelevantAdjustments(options = {}) {
         .toLowerCase() === normalizedExactProduct;
     }
 
+    if (matchingPrices) return matchingPrices.has(batchProductKey(adjustment.importNumber,adjustment.productId));
     if (normalizedKeyword) {
       const productMatch = historyProductMatchesKeyword(
         adjustment,
@@ -12375,6 +12384,43 @@ function renderHistoryGroupV527(label, html) {
   return html ? `<section class="history-day-section"><div class="history-day-section-title"><strong>${label}</strong></div>${html}</section>` : "";
 }
 
+// Resolve batch keywords in the same way for all three History modes.
+function resolveHistoryBatchQueryV529(keyword, exactProduct = "") {
+  const query = String(keyword || "").normalize("NFKC").trim();
+  if (!query || exactProduct) return null;
+  const normalize = value => String(value || "").trim().toUpperCase();
+  const upper = normalize(query);
+  const batches = getBatches();
+  const currency = /^(?:CNY|VND|NTD|TWD|IDR|MYR|USD|THB|SGD)$/.test(upper) ||
+    batches.some(batch => /^[A-Z]{3}$/.test(upper) && normalize(batch.currency) === upper);
+  if (currency) return {batches:batches.filter(batch =>
+    normalize(batch.currency) === upper || (!normalize(batch.currency) && normalize(batch.importNumber).startsWith(upper)))
+  };
+  if (isOriginalCostOnlySearchV218(query) || parseUnifiedProductSearchQueryV454(query).strictPrefix) return null;
+  const exact = batches.filter(batch => normalize(batch.importNumber) === upper);
+  if (exact.length) return {batches:exact};
+  const shipment = batches.filter(batch =>
+    [getBatchShipmentLocalNumberV235(batch),batch.trackingNumber].some(number =>
+      number && shipmentLocalNumberMatchesV235(number,query)));
+  if (shipment.length) return {batches:shipment};
+  // Only route an import-number fragment here when it starts with its currency
+  // code. Product codes such as BB0047 still use product search.
+  if (!/^[A-Z]{3}\d{0,9}$/.test(upper)) return null;
+  const partial = batches.filter(batch => normalize(batch.importNumber).startsWith(upper));
+  return partial.length ? {batches:partial} : null;
+}
+
+function getHistoryBatchQueryOptionsV529(batches, range) {
+  return { range, importNumbers:batches.map(batch => String(batch.importNumber || "").trim()).filter(Boolean) };
+}
+
+function renderResolvedHistoryBatchesV529(batches, range, output, importComparison) {
+  const options = getHistoryBatchQueryOptionsV529(batches,range);
+  if (importComparison) importComparison.salesScope = options;
+  output.innerHTML = renderHistoryBatchResultsV527(batches,range,importComparison);
+  if (getHistoryTypeV508() !== "imports") output.innerHTML += buildHistorySoldCostSummary(options);
+}
+
 function renderHistoryBatchResultsV527(batches, range, importComparison) {
   const ordered = [...batches].sort(compareHistoryImportsV527);
   const importHtml = ordered.filter(batch => !range ||
@@ -12384,9 +12430,7 @@ function renderHistoryBatchResultsV527(batches, range, importComparison) {
       return buildImportHistoryCard(batch,items,{showRelatedBatches:false});
     }).join("");
   if (getHistoryTypeV508() === "imports") return importHtml || '<div class="empty-state">没有符合的进口记录</div>';
-  const batchNumbers = new Set(ordered.map(batch => String(batch.importNumber || "").trim().toLowerCase()).filter(Boolean));
-  const adjustments = getHistoryRelevantAdjustments({range}).filter(row =>
-    batchNumbers.has(String(row.importNumber || "").trim().toLowerCase())).sort(compareHistoryAdjustmentsV527);
+  const adjustments = getHistoryRelevantAdjustments(getHistoryBatchQueryOptionsV529(ordered,range)).sort(compareHistoryAdjustmentsV527);
   return (renderHistoryGroupV527("进口记录",importHtml)+
     renderHistoryGroupV527("卖出／库存异动",adjustments.length ? buildDailyStockAdjustmentHtml(adjustments) : "")) ||
     '<div class="empty-state">没有符合的历史资料</div>';
@@ -12591,146 +12635,26 @@ function renderCompactProductHistoryByRange(
   if (!normalizedKeyword) return false;
 
   const searchIndexV454 = getUnifiedProductSearchIndexV454();
-  const allProducts = getProducts();
-
-  const allMatchingEntries = getBatches()
-    .flatMap(batch =>
-      getBatchItemsForDisplay(batch)
-        .filter(item => {
-          const historyInput =
-            document.getElementById("historyLookupInput");
-          const exactHistoryProduct =
-            String(
-              historyInput?.dataset?.exactHistoryProduct || ""
-            ).trim().toLowerCase();
-          const itemName =
-            String(item.productName || "")
-              .trim()
-              .toLowerCase();
-
-          if (exactHistoryProduct) {
-            return itemName === exactHistoryProduct;
-          }
-
-          const searchable = [
-            item.productName,
-            item.productId,
-            item.category
-          ].map(value =>
-            String(value || "").toLowerCase()
-          ).join(" ");
-
-          return batchItemSearchMatchesV218(
-            searchable,
-            item,
-            normalizedKeyword,
-            searchIndexV454
-          );
-        })
-        .map(item => ({
-          batch,
-          item
-        }))
-    );
-
-  if (!allMatchingEntries.length) {
-    return false;
+  const exactProduct = String(document.getElementById("historyLookupInput")?.dataset?.exactHistoryProduct || "").trim();
+  const allMatchingEntries = getBatches().flatMap(batch => getBatchItemsForDisplay(batch).filter(item =>
+    exactProduct ? [item.productName,resolveUnifiedProductSearchEntryV454(item,searchIndexV454)?.product?.name]
+        .some(name => String(name || "").trim().toLowerCase() === exactProduct.toLowerCase()) :
+      batchItemSearchMatchesV218([item.productName,item.productId,item.category].join(" "),item,normalizedKeyword,searchIndexV454)
+  ).map(item => ({batch,item})));
+  const imports = allMatchingEntries.filter(({batch,item}) =>
+    isDateWithinHistoryRange(getHistoryImportTransactionDate(batch,item),range));
+  const adjustments = getHistoryTypeV508() === "imports" ? [] :
+    getHistoryRelevantAdjustments({range,keyword:normalizedKeyword,exactProduct});
+  const productMatches = new Map();
+  for (const {batch,item} of imports) {
+    if (!productMatches.has(batch)) productMatches.set(batch,[]);
+    productMatches.get(batch).push(item);
   }
 
-  const productMatches = getBatches()
-    .map(batch => {
-      const matchingItems =
-        getBatchItemsForDisplay(batch).filter(item => {
-          const searchable = [
-            item.productName,
-            item.productId,
-            item.category
-          ].map(value =>
-            String(value || "").toLowerCase()
-          ).join(" ");
-
-          return batchItemSearchMatchesV218(
-            searchable,
-            item,
-            normalizedKeyword,
-            searchIndexV454
-          );
-        });
-
-      if (!matchingItems.length) return null;
-
-      const itemEntries = matchingItems.map(item => {
-        const productId =
-          String(item.productId || "").trim();
-        const productName =
-          String(
-            item.productName ||
-            item.name ||
-            ""
-          ).trim().toLowerCase();
-
-        const aliasesV454 = getProductIdAliasesV449();
-        const canonicalProductIdV454 = canonicalizeProductIdV449(productId, aliasesV454);
-        const product = allProducts.find(candidate => {
-          const sameId = canonicalProductIdV454 &&
-            canonicalizeProductIdV449(candidate?.id, aliasesV454) === canonicalProductIdV454;
-          const sameName = !sameId && productName &&
-            String(candidate?.name || "").trim().toLowerCase() === productName;
-          return sameId || sameName;
-        });
-
-        const importNumber = String(
-          batch.importNumber ||
-          item.importNumber ||
-          ""
-        ).trim();
-
-        const adjustments = (getHistoryTypeV508() === "imports" ? [] : getProductStockAdjustments(product))
-            .filter(adjustment => {
-              const sameImportNumber =
-                String(
-                  adjustment.importNumber || ""
-                ).trim().toLowerCase() ===
-                importNumber.toLowerCase();
-
-              return (
-                sameImportNumber &&
-                isDateWithinHistoryRange(
-                  historyAdjustmentEventDateV134(adjustment),
-                  range
-                )
-              );
-            });
-
-        const importTransactionInRange =
-          isDateWithinHistoryRange(
-            getHistoryImportTransactionDate(batch, item),
-            range
-          );
-
-        return {
-          item,
-          product,
-          importNumber,
-          adjustments,
-          importTransactionInRange
-        };
-      }).filter(entry =>
-        entry.importTransactionInRange ||
-        entry.adjustments.length > 0
-      );
-
-      if (!itemEntries.length) return null;
-
-      return {
-        batch,
-        itemEntries
-      };
-    })
-    .filter(Boolean);
-
-  if (!productMatches.length) {
-    return false;
+  if (!imports.length && !adjustments.length) {
+    output.innerHTML = '<div class="empty-state">没有符合的历史资料</div>' +
+      buildHistorySoldCostSummary({range,keyword:normalizedKeyword,exactProduct,forceZero:true});
+    return true;
   }
 
   // V7.6：日期范围存在时，上方产品标签只显示该期间真正发生过
@@ -12738,15 +12662,11 @@ function renderCompactProductHistoryByRange(
   // 使用这些相关产品的全部历史批次计算，不把日期范围误当成库存范围。
   const historyProductKey = item => {
     const productId = String(item?.productId || "").trim();
-    if (productId) return `id:${productId}`;
+    if (productId) return `id:${canonicalizeProductIdV449(productId)}`;
     return `name:${String(item?.productName || item?.name || "").trim().toLowerCase()}`;
   };
 
-  const activeProductKeys = new Set(
-    productMatches.flatMap(match =>
-      match.itemEntries.map(entry => historyProductKey(entry.item))
-    )
-  );
+  const activeProductKeys = new Set([...imports.map(entry => entry.item),...adjustments].map(historyProductKey));
 
   const summaryEntries = allMatchingEntries.filter(entry =>
     activeProductKeys.has(historyProductKey(entry.item))
@@ -12786,24 +12706,7 @@ function renderCompactProductHistoryByRange(
     ? range.startDate
     : `${range.startDate} 至 ${range.endDate}`;
 
-  const shipmentKeywordV235 = String(keyword || "").trim();
-  if (shipmentKeywordV235 && !isOriginalCostOnlySearchV218(shipmentKeywordV235)) {
-    const startTimeV235 = parseDDMMYYYY(range.startDate);
-    const endTimeV235 = parseDDMMYYYY(range.endDate);
-    const shipmentMatchesV235 = getBatches().filter(batch => {
-      if (!shipmentLocalNumberMatchesV235(getBatchShipmentLocalNumberV235(batch), shipmentKeywordV235)) return false;
-      const txDate = getHistoryImportTransactionDate(batch, getBatchItemsForDisplay(batch)[0] || null);
-      const txTime = parseDDMMYYYY(txDate);
-      return txTime && txTime >= startTimeV235 && txTime <= endTimeV235;
-    });
-    if (shipmentMatchesV235.length) {
-      output.innerHTML = renderHistoryBatchResultsV527(shipmentMatchesV235,range,importComparison);
-      return;
-    }
-  }
-
-  if (importComparison) productMatches.forEach(({batch, itemEntries}) =>
-    importComparison.matches.push({batch, items:itemEntries.map(entry => entry.item)}));
+  if (importComparison) for (const [batch,items] of productMatches) importComparison.matches.push({batch,items});
 
   const summaryBox = `
     <div class="history-related-notice">
@@ -12813,7 +12716,7 @@ function renderCompactProductHistoryByRange(
       <div class="history-related-batch">
         <strong>
           ${escapeHTML(dateLabel)} ·
-          相关进口记录：${formatNumber(productMatches.length)}
+          相关进口记录：${formatNumber(productMatches.size)}
         </strong>
         <span>
           全部历史累计进口
@@ -12825,23 +12728,13 @@ function renderCompactProductHistoryByRange(
     </div>
   `;
 
-  const compactRows = renderHistoryTimelineV527(productMatches.flatMap(({batch,itemEntries}) =>
-    itemEntries.flatMap(({item,importNumber,adjustments,importTransactionInRange}) => [
-      ...(importTransactionInRange ? [{group:0,order:getHistoryImportOrderV527(batch,item),
-        html:buildCompactHistoryImportV527(batch,item,importNumber,Number(item.unitCost) || 0)}] : []),
-      ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment,item,importNumber))
-    ])
-  ), getHistoryTypeV508() === "all");
-
-  const exactHistoryProduct = String(
-    document.getElementById("historyLookupInput")?.dataset?.exactHistoryProduct || ""
-  ).trim();
-
-  const consistencyWarnings = productMatches.flatMap(match => match.matchingItems)
-    .map(item => buildHistoryInventoryConsistencyWarning(item))
-    .filter(Boolean)
-    .filter((value, index, array) => array.indexOf(value) === index)
-    .join("");
+  const compactRows = renderHistoryTimelineV527([
+    ...imports.map(({batch,item}) => ({group:0,order:getHistoryImportOrderV527(batch,item),
+      html:buildCompactHistoryImportV527(batch,item,batch.importNumber || item.importNumber,getTrustedHistoryUnitCost(item))})),
+    ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment))
+  ], getHistoryTypeV508() === "all");
+  const consistencyWarnings = [...new Set(imports.map(({item}) =>
+    buildHistoryInventoryConsistencyWarning(item)).filter(Boolean))].join("");
 
   output.innerHTML =
     summaryBox +
@@ -12850,7 +12743,7 @@ function renderCompactProductHistoryByRange(
     buildHistorySoldCostSummary({
       range,
       keyword: normalizedKeyword,
-      exactProduct: exactHistoryProduct
+      exactProduct
     });
   return true;
 }
@@ -12927,22 +12820,14 @@ function renderImportHistoryByRange(
     ? range.startDate
     : `${range.startDate} 至 ${range.endDate}`;
 
-  if (String(keyword || "").trim() && renderHistorySalesSourceLookupV149(keyword, range, output)) {
+  const exactProduct = document.getElementById("historyLookupInput")?.dataset?.exactHistoryProduct || "";
+  const batchQuery = resolveHistoryBatchQueryV529(keyword,exactProduct);
+  if (batchQuery) {
+    renderResolvedHistoryBatchesV529(batchQuery.batches,range,output,importComparison);
     return;
   }
-
-  // A batch lookup can match sales in this range even if its import was earlier.
-  const batchKeyword = String(keyword || "").trim();
-  if (batchKeyword && !isOriginalCostOnlySearchV218(batchKeyword) && !parseUnifiedProductSearchQueryV454(batchKeyword).strictPrefix) {
-    const matchedBatches = getBatches().filter(batch =>
-      String(batch.importNumber || "").trim().toLowerCase() === batchKeyword.toLowerCase() ||
-      shipmentLocalNumberMatchesV235(getBatchShipmentLocalNumberV235(batch),batchKeyword));
-    if (matchedBatches.length) {
-      output.innerHTML = renderHistoryBatchResultsV527(matchedBatches,range,importComparison);
-      if (matchedBatches.length === 1) output.innerHTML += buildHistorySoldCostSummary({range,importNumber:matchedBatches[0].importNumber});
-      return;
-    }
-  }
+  if (!exactProduct && !isOriginalCostOnlySearchV218(keyword) &&
+    renderHistorySalesSourceLookupV149(keyword,range,output)) return;
 
   if (
     String(keyword || "").trim() &&
@@ -13039,10 +12924,11 @@ function renderSalesOnlyHistoryV508(startDate, endDate, input, output) {
     output.innerHTML = '<div class="empty-state">输入产品、进口编号、地点或人员，或选择日期查看卖出历史</div>';
     return;
   }
-  const batch = keyword && getBatches().find(row => [row.importNumber, getBatchShipmentLocalNumberV235(row)]
-    .some(value => String(value || "").trim().toLowerCase() === keyword.toLowerCase()));
-  if (!batch && keyword && renderHistorySalesSourceLookupV149(keyword,range,output)) return;
-  const options = batch ? {range,importNumber:batch.importNumber} : {range,keyword,exactProduct:input.dataset.exactHistoryProduct || ""};
+  const exactProduct = input.dataset.exactHistoryProduct || "";
+  const query = resolveHistoryBatchQueryV529(keyword,exactProduct);
+  if (!query && !exactProduct && keyword && !isOriginalCostOnlySearchV218(keyword) &&
+    renderHistorySalesSourceLookupV149(keyword,range,output)) return;
+  const options = query ? getHistoryBatchQueryOptionsV529(query.batches,range) : {range,keyword,exactProduct};
   const lots = getHistoryNetSoldLots(options);
   const byDate = new Map();
   for (const lot of lots) {
@@ -13097,49 +12983,17 @@ function renderImportHistoryNowV134(importComparison = null) {
   const numericOriginalCostOnlyV218 = isOriginalCostOnlySearchV218(keyword);
   const strictProductPrefixV454 = parseUnifiedProductSearchQueryV454(keyword).strictPrefix;
 
-  if (!numericOriginalCostOnlyV218 && !strictProductPrefixV454 && renderHistorySalesSourceLookupV149(keyword, null, output)) {
+  const batchQuery = resolveHistoryBatchQueryV529(keyword,input.dataset.exactHistoryProduct || "");
+  if (batchQuery) {
+    renderResolvedHistoryBatchesV529(batchQuery.batches,null,output,importComparison);
     return;
   }
+  if (!input.dataset.exactHistoryProduct && !numericOriginalCostOnlyV218 && !strictProductPrefixV454 &&
+    renderHistorySalesSourceLookupV149(keyword,null,output)) return;
 
   const normalizedKeyword = keyword.toLowerCase();
   const searchIndexV454 = getUnifiedProductSearchIndexV454();
   const batches = getBatches();
-  const exactBatch = (numericOriginalCostOnlyV218 || strictProductPrefixV454) ? null : batches.find(item =>
-    String(item.importNumber || "").trim().toLowerCase() === normalizedKeyword
-  );
-
-  if (exactBatch) {
-    output.innerHTML = renderHistoryBatchResultsV527([exactBatch],null,importComparison) +
-      buildHistorySoldCostSummary({importNumber:exactBatch.importNumber});
-    return;
-  }
-
-  const shipmentBatchMatchesV235 = (numericOriginalCostOnlyV218 || strictProductPrefixV454) ? [] : batches.filter(batch =>
-    shipmentLocalNumberMatchesV235(getBatchShipmentLocalNumberV235(batch), keyword)
-  );
-
-  if (shipmentBatchMatchesV235.length) {
-    output.innerHTML = renderHistoryBatchResultsV527(shipmentBatchMatchesV235,null,importComparison);
-    if (shipmentBatchMatchesV235.length === 1)
-      output.innerHTML += buildHistorySoldCostSummary({importNumber:shipmentBatchMatchesV235[0].importNumber});
-    return;
-  }
-
-  const partialBatchMatches = (numericOriginalCostOnlyV218 || strictProductPrefixV454) ? [] : batches.filter(batch =>
-    sequentialSearchMatches(batch.importNumber, keyword)
-  );
-
-  if (partialBatchMatches.length === 1) {
-    output.innerHTML = renderHistoryBatchResultsV527(partialBatchMatches,null,importComparison) +
-      buildHistorySoldCostSummary({importNumber:partialBatchMatches[0].importNumber});
-    return;
-  }
-
-  if (partialBatchMatches.length > 1) {
-    output.innerHTML =
-      '<div class="empty-state">找到多个符合的进口编号，请输入更完整的编号</div>';
-    return;
-  }
 
   // V6.8 History lookup safety: resolve the typed product against the current
   // Products collection first. This keeps product search working even when an
@@ -13190,6 +13044,14 @@ function renderImportHistoryNowV134(importComparison = null) {
   }).filter(match => match.matchingItems.length > 0)
     .sort((a,b) => compareHistoryImportsV527(a.batch,b.batch));
 
+  const adjustments = getHistoryTypeV508() === "imports" ? [] :
+    getHistoryRelevantAdjustments({keyword,exactProduct:exactHistoryProduct});
+  if (!productMatches.length && adjustments.length) {
+    output.innerHTML = renderHistoryTimelineV527(adjustments.map(adjustment =>
+      buildHistoryAdjustmentEventV527(adjustment)),true) +
+      buildHistorySoldCostSummary({keyword,exactProduct:exactHistoryProduct});
+    return;
+  }
   if (!productMatches.length) {
     output.innerHTML = `
       <div class="history-date-summary">
@@ -13250,28 +13112,13 @@ function renderImportHistoryNowV134(importComparison = null) {
     </div>
   `;
 
-  const allProducts = getProducts();
-
-  const includeAdjustments = getHistoryTypeV508() !== "imports";
-  const compactRows = renderHistoryTimelineV527(productMatches.flatMap(({batch,matchingItems}) =>
-    matchingItems.flatMap(item => {
-      const importNumber = String(batch.importNumber || item.importNumber || "").trim();
-      const productId = String(item.productId || "").trim();
-      const name = String(item.productName || item.name || "").trim().toLowerCase();
-      const product = includeAdjustments
-        ? allProducts.find(candidate => (productId && String(candidate.id || "").trim() === productId) ||
-          (name && String(candidate.name || "").trim().toLowerCase() === name))
-        : null;
-      const adjustments = includeAdjustments ? getProductStockAdjustments(product).filter(adjustment =>
-        String(adjustment.importNumber || "").trim().toLowerCase() === importNumber.toLowerCase()
-      ) : [];
-      return [
-        {group:0,order:getHistoryImportOrderV527(batch,item),
-          html:buildCompactHistoryImportV527(batch,item,importNumber,getTrustedHistoryUnitCost(item))},
-        ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment,item,importNumber))
-      ];
-    })
-  ), getHistoryTypeV508() === "all");
+  const compactRows = renderHistoryTimelineV527([
+    ...productMatches.flatMap(({batch,matchingItems}) => matchingItems.map(item => ({
+      group:0,order:getHistoryImportOrderV527(batch,item),
+      html:buildCompactHistoryImportV527(batch,item,batch.importNumber || item.importNumber,getTrustedHistoryUnitCost(item))
+    }))),
+    ...adjustments.map(adjustment => buildHistoryAdjustmentEventV527(adjustment))
+  ], getHistoryTypeV508() === "all");
 
   const consistencyWarnings = productMatches.flatMap(match => match.matchingItems)
     .map(item => buildHistoryInventoryConsistencyWarning(item))
@@ -13291,7 +13138,7 @@ function renderImportHistoryNowV134(importComparison = null) {
     });
 }
 
-function buildHistoryImportSpeciesComparisonV517(matches, range) {
+function buildHistoryImportSpeciesComparisonV517(matches, range, salesScope = null) {
   const rows = new Map();
   const context = getHistorySoldClassificationContextV451();
   const labelFor = item => getHistorySoldCategoryLabelV451(
@@ -13314,8 +13161,8 @@ function buildHistoryImportSpeciesComparisonV517(matches, range) {
       rows.set(label, row);
     }
   }
-  // Compare these species over the whole period, including sales from older batches.
-  const lots = rows.size ? getHistoryNetSoldLots({range}).filter(lot => rows.has(labelFor(lot.adjustment))) : [];
+  // Keep the selected period and any explicit batch scope for the sales comparison.
+  const lots = rows.size ? getHistoryNetSoldLots(salesScope || {range}).filter(lot => rows.has(labelFor(lot.adjustment))) : [];
   return {rows:[...rows.values()].sort((a,b) => b.importQuantity-a.importQuantity ||
     a.label.localeCompare(b.label, "zh-Hans-CN")), lots};
 }
@@ -13364,7 +13211,7 @@ function renderHistoryImportSpeciesComparisonV517({rows, lots}) {
 async function showHistoryImportSpeciesComparisonV517(query, token) {
   const output = document.getElementById("historyResult");
   if (!output || (!query.range && !query.matches.length)) return;
-  const comparison = buildHistoryImportSpeciesComparisonV517(query.matches, query.range);
+  const comparison = buildHistoryImportSpeciesComparisonV517(query.matches, query.range, query.salesScope);
   const section = document.createElement("section");
   section.className = "history-import-species-v517";
   section.setAttribute("aria-labelledby","historyImportSpeciesTitleV517");
@@ -21848,7 +21695,7 @@ let historySpeciesProfitTokenV470 = 0;
 function prepareHistorySpeciesProfitV470(options, lots, snapshot) {
   const signature = JSON.stringify([
     options.range || null, options.keyword || "", options.exactProduct || "",
-    options.source || "", options.importNumber || "", !!options.forceZero
+    options.source || "", options.importNumber || "", options.importNumbers || null, !!options.forceZero
   ]);
   if (historySpeciesProfitContextV470?.signature !== signature) historySpeciesProfitOpenV470 = false;
   historySpeciesProfitContextV470 = {
