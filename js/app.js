@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.9 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.0 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V52.9 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.0 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16315,13 +16315,20 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     const batch = latest;
     const isProduct = button.dataset.potProductId === id;
     if (!isProduct && (!batch?.currency || !batch.importId || batch.importId !== button.dataset.potImportId)) return;
-    const freightEdit=button.dataset.freight==="1", fs=getCachedSettingsV317().vndPotFeesV508;
-    const before = freightEdit?(isProduct?(fs?.freightProducts?.[id]??0):(fs?.freightBatches?.[batch.importId]??fs?.originalFreight?.[id]??0)):isProduct ? info.potCost : getLatestBatchPotFeeV509(batch,id);
+    const freightEdit = button.dataset.freight === "1";
     const state = getCachedSettingsV317().vndPotFeesV508;
-    const savedAmount = isProduct ? state?.products?.[id.toUpperCase()] : state?.batches?.[batch.importId];
-    const feeLabel = freightEdit ? "木架＋本地运费" : "本地盆费";
+    const productScope = freightEdit ? "freightProducts" : "products";
+    const batchScope = freightEdit ? "freightBatches" : "batches";
+    const scope = isProduct ? productScope : batchScope;
+    const productKey = canonicalizeProductIdV449(id,getProductIdAliasesV449());
+    const savedAmount = state?.[scope]?.[isProduct ? id.toUpperCase() : batch.importId];
+    const before = freightEdit
+      ? savedAmount ?? (isProduct ? 0 : state?.originalFreight?.[productKey] ?? 0)
+      : isProduct ? info.potCost : getLatestBatchPotFeeV509(batch,id);
+    const feeLabel = freightEdit ? "木架＋本地运费" : "本地配盆";
     const context = isProduct ? `产品：${product.name}` : `进口编号：${batch.number || "—"}`;
-    const note = isProduct ? "手动值保留至下次确认入库。" : "只更新本批费用。左侧在下次新进口入库时重算。";
+    const note = isProduct ? "只更新产品费用，保留至下次确认入库。"
+      : "同时更新本批和产品的每棵费用。";
     const input = window.prompt(`${context}\n输入每棵${feeLabel}（RM），最多两位小数；0 表示不加此费用。\n${note}`, Number(before).toFixed(2));
     if (input === null) return;
     const amount = normalizeMinimumPriceInput(input);
@@ -16329,7 +16336,8 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
       window.alert(`${feeLabel}必须为 0 或正数，最多两位小数。`);
       return;
     }
-    if (amount === before && savedAmount != null) return;
+    if (amount === before && savedAmount != null &&
+        (isProduct || state?.[productScope]?.[productKey] === amount)) return;
     overlay.dataset.savingPotV487 = "1";
     closeButton.disabled = true;
     closeButton.textContent = "保存中，请稍候…";
@@ -16337,7 +16345,7 @@ function openProductCostBreakdownV421(productId, preservedEstimate = null) {
     const label = button.textContent;
     button.textContent = "保存中…";
     try {
-      await saveVndPotFeesFastV508(freightEdit?(isProduct?"freightProducts":"freightBatches"):isProduct ? "products" : "batches", isProduct ? id : batch.importId, amount, before);
+      await saveVndPotFeesFastV508(scope,isProduct ? id : batch.importId,amount,before,isProduct ? "" : productKey);
       const results = document.getElementById("batchProductStockResults");
       if (results && !results.hidden && document.getElementById("supplierPage")?.classList.contains("active")) {
         renderBatchProductStockResults();
