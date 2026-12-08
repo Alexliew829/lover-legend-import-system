@@ -612,7 +612,7 @@ async function commitSalesInventoryToCloudV83(payload) {
       baseRevision: Number(config.revision) || 0,
       bootstrapToken: String(config.bootstrapToken || ""),
       bootstrapRevision: Number(config.bootstrapRevision) || 0,
-      updatedBy: "System V53.4 Stable",
+      updatedBy: "System V53.5 Stable",
       ...payload
     });
 
@@ -648,7 +648,7 @@ async function commitSalesInventoryBatchToCloudV125(payload) {
       baseRevision: Number(config.revision) || 0,
       bootstrapToken: String(config.bootstrapToken || ""),
       bootstrapRevision: Number(config.bootstrapRevision) || 0,
-      updatedBy: "System V53.4 Stable",
+      updatedBy: "System V53.5 Stable",
       ...payload
     });
     if (data.conflict || data.stockChanged) {
@@ -671,7 +671,7 @@ window.commitSalesInventoryBatchToCloudV125 = commitSalesInventoryBatchToCloudV1
 
 async function commitSalesCorrectionBatchToCloudV110(payload) {
   await flushCloudQueueStrictV83(); const config=getCloudConfig(); setCloudState("syncing");
-  try { const data=await callGoogleApi({action:"commitSalesCorrectionBatchV110",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.4 Stable",...payload});
+  try { const data=await callGoogleApi({action:"commitSalesCorrectionBatchV110",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.5 Stable",...payload});
     if(data.conflict||data.stockChanged) throw new Error(data.message||"Google Sheet 资料已改变，全部库存差异没有处理。请同步后重试。");
     config.revision=Number(data.revision)||Number(config.revision)||0; config.lastSyncAt=new Date().toISOString(); config.bootstrapToken=String(data.bootstrapToken||config.bootstrapToken||""); config.bootstrapRevision=Number(data.revision)||Number(config.bootstrapRevision)||0; saveCloudConfig(config); renderCloudMeta(config); setCloudState("synced"); return data;
   } catch(error){setCloudState("failed");throw error;}
@@ -685,7 +685,7 @@ async function migrateProductPrefixesV164() {
     action: "migrateProductPrefixesV164", clientVersion: APP_VERSION,
     schemaVersion: CLOUD_SCHEMA_VERSION, baseRevision: Number(config.revision) || 0,
     bootstrapToken: String(config.bootstrapToken || ""), bootstrapRevision: Number(config.bootstrapRevision) || 0,
-    updatedBy: "System V53.4 Stable"
+    updatedBy: "System V53.5 Stable"
   });
   if (data.conflict) throw new Error(data.message || "资料已改变，请同步后重试。");
   config.revision = Number(data.revision) || Number(config.revision) || 0;
@@ -769,6 +769,7 @@ async function runCloudSync() {
   cloudSyncBusy = true;
   cloudSyncRequestedWhileBusy = false;
   let completedWithoutError = false;
+  let pendingCredentialBlocked = false;
 
   try {
     let queue = getCloudQueue();
@@ -812,21 +813,16 @@ async function runCloudSync() {
       credentialRefreshedV342 = true;
     }
 
-    if (!isCloudBootstrapComplete()) {
+    if (queue.dirty) {
+      if (!localHasCoreData) {
+        const error = new Error("本机有未同步资料，但库存缓存不完整。已停止写入，请先备份本机资料。");
+        error.pendingCredentialBlocked = true;
+        throw error;
+      }
+      await pushPendingSnapshot(queue);
+    } else if (!isCloudBootstrapComplete()) {
       clearLegacyPendingCloudState();
       remoteUpdated = await pullLatestSnapshot(true);
-    } else if (queue.dirty && !localHasCoreData) {
-      saveCloudQueue({
-        dirty: false,
-        changedAt: "",
-        deleted: { products: [], imports: [], batches: [], importNumbers: [], batchIds: [] }
-      });
-      remoteUpdated = await pullLatestSnapshot();
-    } else if (queue.dirty) {
-      // push 本身会以 baseRevision 做服务器端检查；
-      // 若电脑已经更新，服务器返回 conflict 后自动合并再重试，
-      // 不额外增加一次网络请求。
-      await pushPendingSnapshot(queue);
     } else if (!credentialRefreshedV342) {
       remoteUpdated = await pullLatestSnapshot();
     }
@@ -851,6 +847,7 @@ async function runCloudSync() {
     }
     completedWithoutError = true;
   } catch (error) {
+    pendingCredentialBlocked = error?.pendingCredentialBlocked === true;
     cloudInitialSyncComplete = true;
     setCloudState("failed", error);
     console.error("Google sync failed:", error);
@@ -861,7 +858,7 @@ async function runCloudSync() {
       setCloudState("synced");
       if (getMinimumPricePendingV345()?.productId) window.setTimeout(retryPendingMinimumPriceV345, 250);
     }
-    if (cloudSyncRequestedWhileBusy || finalQueueV338.dirty) {
+    if (!pendingCredentialBlocked && (cloudSyncRequestedWhileBusy || finalQueueV338.dirty)) {
       window.clearTimeout(cloudSyncTimer);
       cloudSyncTimer = window.setTimeout(() => runCloudSync(), completedWithoutError ? 40 : 8000);
     }
@@ -1007,7 +1004,7 @@ async function pullLatestSnapshot(forceBootstrap = false) {
     const repair = await callGoogleApi({
       action:"repairBsCanonicalV364", clientVersion:APP_VERSION, schemaVersion:CLOUD_SCHEMA_VERSION,
       baseRevision:Number(data.revision)||0, bootstrapToken:String(data.bootstrapToken||""),
-      bootstrapRevision:Number(data.revision)||0, updatedBy:"System V53.4 Stable"
+      bootstrapRevision:Number(data.revision)||0, updatedBy:"System V53.5 Stable"
     });
     if (!repair?.ok || repair?.conflict || repair?.writeBlocked) throw new Error(repair?.message || "BS 编号修复失败，已停止载入重复库存。");
     data = await callGoogleApi({
@@ -1210,7 +1207,7 @@ async function updateProductMinimumPriceFast(productId, minimumPrice, updatedAt,
     baseRevision: Number(config.revision) || 0,
     bootstrapToken: String(config.bootstrapToken || ""),
     bootstrapRevision: Number(config.bootstrapRevision) || 0,
-    updatedBy: "System V53.4 Stable",
+    updatedBy: "System V53.5 Stable",
     productId: String(productId || ""),
     minimumPrice: Number(minimumPrice),
     minimumPriceManual: Boolean(minimumPriceManual),
@@ -1328,7 +1325,7 @@ async function updateProductAverageCostFastV358(productId, averageCost, minimumP
     clientVersion:APP_VERSION, schemaVersion:CLOUD_SCHEMA_VERSION,
     baseRevision:Number(config.revision)||0,
     bootstrapToken:String(config.bootstrapToken||""), bootstrapRevision:Number(config.bootstrapRevision)||0,
-    updatedBy:"System V53.4 Stable",
+    updatedBy:"System V53.5 Stable",
     productId:String(productId||"").trim(),
     averageCost:Number(averageCost),
     minimumPrice:Number(minimumPrice),
@@ -1442,7 +1439,7 @@ async function updatePromotionSettingsFastV185(promotion, retryCountV374 = 0, fo
       baseRevision:credentialV398.revision,
       bootstrapToken:credentialV398.bootstrapToken,
       bootstrapRevision:credentialV398.bootstrapRevision,
-      updatedBy:"System V53.4 Stable",
+      updatedBy:"System V53.5 Stable",
       promotion:promotion || null
     });
 
@@ -1586,7 +1583,7 @@ async function updatePricingSettingsFastV446(payload = {}) {
         baseRevision:credential.revision,
         bootstrapToken:credential.bootstrapToken,
         bootstrapRevision:credential.bootstrapRevision,
-        updatedBy:"System V53.4 Stable",
+        updatedBy:"System V53.5 Stable",
         ...(Object.prototype.hasOwnProperty.call(payload,"commissionRate") ? {commissionRate:Number(payload.commissionRate)} : {}),
         ...(payload.hostCommissionV481 ? {hostCommissionV481:payload.hostCommissionV481} : {}),
         ...(Object.prototype.hasOwnProperty.call(payload,"shippingResponsibilityV439") ? {shippingResponsibilityV439:payload.shippingResponsibilityV439 === "buyer" ? "buyer" : "seller"} : {})
@@ -1762,7 +1759,28 @@ async function pollPromotionStateLightV372(force = false) {
 window.pollPromotionStateLightV372 = pollPromotionStateLightV372;
 
 
-async function pushPendingSnapshot(queue, retryCount = 0) {
+// Obtain a current token without applying a cloud snapshot over pending edits.
+async function refreshPendingWriteCredentialV535() {
+  const baseRevision = Number(getCloudConfig().revision) || 0;
+  const blocked = message => Object.assign(new Error(message), {pendingCredentialBlocked:true});
+  if (baseRevision <= 0) {
+    throw blocked("本机未同步资料缺少原始版本。请先备份本机资料，暂不提交。");
+  }
+  const data = await callGoogleApi({action:"pull",clientVersion:APP_VERSION,
+    schemaVersion:CLOUD_SCHEMA_VERSION,knownRevision:baseRevision,hasLocalData:true,forceFull:false});
+  if (data.clientVersion !== APP_VERSION || data.schemaVersion !== CLOUD_SCHEMA_VERSION) {
+    throw blocked("前端与 Google Apps Script 版本不一致，未同步资料仍保留在本机。");
+  }
+  if (Number(data.revision) !== baseRevision || Number(getCloudConfig().revision) !== baseRevision || data.unchanged !== true) {
+    throw blocked("云端资料版本已变化。未同步资料仍保留在本机；请先备份并核对，系统不会以旧库存覆盖云端。");
+  }
+  if (!data.bootstrapToken) throw new Error("未取得新的同步凭证，未同步资料仍保留在本机。");
+  saveCloudBootstrap(data);
+}
+
+async function pushPendingSnapshot(queue, retryCount = 0, credentialRetried = false) {
+  const needsCredential = !isCloudWriteCredentialCurrentV341();
+  if (needsCredential) await refreshPendingWriteCredentialV535();
   const config = getCloudConfig();
   // V37.5: a stale device must canonicalize the five IDs before it is allowed to build a write snapshot.
   repairLocalBsCanonicalCacheV365();
@@ -1773,19 +1791,32 @@ async function pushPendingSnapshot(queue, retryCount = 0) {
   const dirty=queue.dirtyCollections||{};
   const hasTracked=Boolean(dirty.products||dirty.imports||dirty.batches||dirty.settings);
   const collections=hasTracked?Object.keys(dirty).filter(k=>dirty[k]):["products","imports","batches","settings"];
-  const data = await callGoogleApi({
+  const payload = {
     action: "pushDeltaV346",
     clientVersion: APP_VERSION, schemaVersion: CLOUD_SCHEMA_VERSION, force:false,
     baseRevision:Number(config.revision)||0, bootstrapToken:String(config.bootstrapToken||""), bootstrapRevision:Number(config.bootstrapRevision)||0,
-    updatedBy:"System V53.4 Stable", collections,
+    updatedBy:"System V53.5 Stable", collections,
     ...(collections.includes("settings")?{settings:snapshot.settings,productIds:(snapshot.products||[]).map(item=>String(item?.id||"").trim()).filter(Boolean)}:{}),
     ...(collections.includes("products")?{products:snapshot.products}:{}),
     ...(collections.includes("imports")?{imports:snapshot.imports}:{}),
     ...(collections.includes("batches")?{batches:snapshot.batches}:{}),
     deleted:queue.deleted||{products:[],imports:[],batches:[],importNumbers:[],batchIds:[]}
-  });
+  };
+  let data;
+  try {
+    data = await callGoogleApi(payload);
+  } catch (error) {
+    if (credentialRetried || !/Pull 凭证无效/.test(String(error?.message || ""))) throw error;
+    await refreshPendingWriteCredentialV535();
+    return pushPendingSnapshot(getCloudQueue(),retryCount,true);
+  }
 
   if (data.conflict) {
+    if (needsCredential || credentialRetried) {
+      throw Object.assign(new Error("恢复凭证后云端资料已变化，已保留本机修改。请先备份并核对。"), {
+        pendingCredentialBlocked:true
+      });
+    }
     if (retryCount >= 1) throw new Error("资料冲突仍未解决，请重新打开系统再同步");
 
     const maintenanceChanged = Number(data.batchMaintenanceRevisionV525) > Number(config.revision || 0);
@@ -2159,7 +2190,7 @@ function setCloudState(state, error = null) {
 async function updateInitialMinimumPriceFastV376(productId, initialMinimumPrice, retryCount=0){
   if(!isCloudWriteCredentialCurrentV341()) await pullLatestSnapshot(false);
   const config=getCloudConfig();
-  const data=await callGoogleApi({action:"updateInitialMinimumPriceV376",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.4 Stable",productId:String(productId||"").trim(),initialMinimumPrice:Number(initialMinimumPrice)});
+  const data=await callGoogleApi({action:"updateInitialMinimumPriceV376",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.5 Stable",productId:String(productId||"").trim(),initialMinimumPrice:Number(initialMinimumPrice)});
   if(data.busy){if(retryCount<2){await new Promise(resolve=>window.setTimeout(resolve,500+retryCount*400));return updateInitialMinimumPriceFastV376(productId,initialMinimumPrice,retryCount+1);}throw new Error(data?.message||"云端正在处理其他资料，请稍后再试。");}
   if(data.conflict){config.revision=Number(data.revision)||config.revision;if(data.bootstrapToken){config.bootstrapToken=String(data.bootstrapToken);config.bootstrapRevision=Number(data.revision)||0;}saveCloudConfig(config);if(retryCount<1){await pullLatestSnapshot(false);return updateInitialMinimumPriceFastV376(productId,initialMinimumPrice,retryCount+1);}throw new Error("资料版本刚刚发生变化，请再试一次。");}
   if(!data?.ok || data?.verified!==true) throw new Error(data?.message||"初始最低售价第一次写入验证失败，请重试。");
@@ -2170,7 +2201,7 @@ window.updateInitialMinimumPriceFastV376=updateInitialMinimumPriceFastV376;
 async function restoreInitialMinimumPricesFastV376(retryCount=0){
   if(!isCloudWriteCredentialCurrentV341()) await pullLatestSnapshot(false);
   const config=getCloudConfig();setCloudState("syncing");
-  const data=await callGoogleApi({action:"restoreInitialMinimumPricesV376",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.4 Stable"});
+  const data=await callGoogleApi({action:"restoreInitialMinimumPricesV376",clientVersion:APP_VERSION,schemaVersion:CLOUD_SCHEMA_VERSION,baseRevision:Number(config.revision)||0,bootstrapToken:String(config.bootstrapToken||""),bootstrapRevision:Number(config.bootstrapRevision)||0,updatedBy:"System V53.5 Stable"});
   if(data.promotionActive)throw new Error("促销进行中，请先关闭促销后再恢复初始最低售价。");
   if(data.conflict){config.revision=Number(data.revision)||config.revision;if(data.bootstrapToken){config.bootstrapToken=String(data.bootstrapToken);config.bootstrapRevision=Number(data.revision)||0;}saveCloudConfig(config);if(retryCount<1){await pullLatestSnapshot(false);return restoreInitialMinimumPricesFastV376(retryCount+1);}throw new Error("资料版本刚刚发生变化，请再试一次。");}
   if(!data?.ok) throw new Error(data?.message||"恢复初始最低售价失败");
@@ -2186,7 +2217,7 @@ async function updateClearancePriceFastV478(productId, price, expectedOperationI
   const config = getCloudConfig();
   const data = await callGoogleApi({action:"updateClearancePriceV478", clientVersion:APP_VERSION, schemaVersion:CLOUD_SCHEMA_VERSION,
     baseRevision:Number(config.revision)||0, bootstrapToken:String(config.bootstrapToken||""), bootstrapRevision:Number(config.bootstrapRevision)||0,
-    updatedBy:"System V53.4 Stable", productId, price, expectedOperationId, operationId});
+    updatedBy:"System V53.5 Stable", productId, price, expectedOperationId, operationId});
   if (data?.editConflict) throw new Error("这项抛售价格已被另一台设备修改，请同步后重新输入。");
   if (data?.busy || data?.conflict) {
     if (retryCount >= 2) throw new Error("云端资料正在变化，请同步后重试。");
