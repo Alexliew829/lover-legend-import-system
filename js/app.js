@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.1 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.2 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.1 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.2 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16959,6 +16959,19 @@ function addStandaloneProductNote(productId) {
   if (status) status.textContent = `已新增备注：${product.name}（库存数量未改变）`;
 }
 
+const productNoteCopyTimersV542 = new WeakMap();
+async function copyProductNoteInlineV542(button) {
+  const original = button.dataset.noteCopyValue;
+  if (!original) return;
+  const copied = await copyHistoryText(original, null);
+  window.clearTimeout(productNoteCopyTimersV542.get(button));
+  button.textContent = copied ? "已复制" : "复制失败";
+  productNoteCopyTimersV542.set(button, window.setTimeout(() => {
+    button.textContent = original;
+    productNoteCopyTimersV542.delete(button);
+  }, 1200));
+}
+
 function bindProductAdjustmentNoteEdit() {
   const output = document.getElementById("batchProductStockResults");
   if (!output || output.dataset.noteEditBound === "1") return;
@@ -16967,7 +16980,7 @@ function bindProductAdjustmentNoteEdit() {
     const copyButton = event.target.closest(".product-stock-note-copy-v541");
     if (copyButton) {
       event.preventDefault(); event.stopPropagation();
-      void copyHistoryText(copyButton.dataset.noteCopyValue, "已复制");
+      void copyProductNoteInlineV542(copyButton);
       return;
     }
     const editButton = event.target.closest(".product-stock-note-edit-btn");
