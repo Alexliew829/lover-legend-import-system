@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.7 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.8 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.7 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.8 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16692,23 +16692,27 @@ function renderBatchProductStockResults() {
 
     return `
     <div class="product-stock-result-row product-stock-card-v256">
-      <div class="product-stock-title-row-v256">
-        <button
-          class="product-stock-name-display product-stock-name-edit-btn product-stock-name-v256"
-          type="button"
-          data-product-id="${escapeHTML(productIdV256)}"
-          aria-label="点击复制产品名称；长按修改产品名称" title="点击复制产品名称；长按修改产品名称">
-          ${escapeHTML(product.name || "未命名产品")}
-        </button>
-        ${productIdV256 ? `<button type="button" class="product-stock-id-copy-v256"
-          data-product-id-copy-v256="${escapeHTML(productIdV256)}"
-          aria-label="点击复制产品编号；长按安全修改产品编号" title="点击复制产品编号；长按安全修改产品编号">${escapeHTML(productIdV256)}</button>` : ""}
-        ${productIdV256 ? buildProductManagementCopyButtonV438(productIdV256, "product-stock-copy-desktop-v447") : ""}
-      </div>
-      <div class="product-stock-english-row-v447">
-        <button type="button" class="product-stock-english-edit-btn-v266" data-product-id="${escapeHTML(productIdV256)}" aria-label="点击复制英文名；长按修改英文名" title="点击复制英文名；长按修改英文名">${escapeHTML(productEnglishNameV262(product)||"英文名：未设置")}</button>
-        ${productIdV256 ? buildProductManagementCopyButtonV438(productIdV256, "product-stock-copy-mobile-v447") : ""}
-        ${renderInventorySalesBadgeV505(product, true, latestBatchV507)}
+      <div class="product-stock-header-v538">
+        <div class="product-stock-title-row-v256">
+          <button
+            class="product-stock-name-display product-stock-name-edit-btn product-stock-name-v256"
+            type="button"
+            data-product-id="${escapeHTML(productIdV256)}"
+            aria-label="点击复制产品名称；长按修改产品名称" title="点击复制产品名称；长按修改产品名称">
+            ${escapeHTML(product.name || "未命名产品")}
+          </button>
+          ${productIdV256 ? `<button type="button" class="product-stock-id-copy-v256"
+            data-product-id-copy-v256="${escapeHTML(productIdV256)}"
+            aria-label="点击复制产品编号；长按安全修改产品编号" title="点击复制产品编号；长按安全修改产品编号">${escapeHTML(productIdV256)}</button>` : ""}
+        </div>
+        <div class="product-stock-import-row-v538">
+          ${buildProductManagementCopyButtonV438(productIdV256)}
+          ${renderProductImportBadgesV538(latestBatchV507)}
+        </div>
+        <div class="product-stock-english-row-v447">
+          <button type="button" class="product-stock-english-edit-btn-v266" data-product-id="${escapeHTML(productIdV256)}" aria-label="点击复制英文名；长按修改英文名" title="点击复制英文名；长按修改英文名">${escapeHTML(productEnglishNameV262(product)||"英文名：未设置")}</button>
+        </div>
+        ${renderInventorySalesBadgeV505(product, true)}
       </div>
 
       <div class="product-stock-modify-card-v376">
@@ -18971,7 +18975,7 @@ function getInventoryProductSalesV505(product, analytics) {
   };
 }
 
-function renderInventorySalesBadgeV505(product, compact = false, latestBatch = null) {
+function renderInventorySalesBadgeV505(product, compact = false) {
   const quantity = Number(product?.netSoldQuantity) || 0;
   const covered = Number(product?.soldProfitCoveredQuantity) || 0;
   const partial = covered > 0 && covered < quantity;
@@ -18981,16 +18985,15 @@ function renderInventorySalesBadgeV505(product, compact = false, latestBatch = n
   const sold = `<span>售出数量</span><div><strong>${formatNumber(quantity)}</strong><small>棵</small></div>`;
   const result = `<span class="inventory-cumulative-profit-v146">累计利润</span><b>${profit}</b>`;
   if (!compact) return `<div class="inventory-sold-quantity" title="${hint}">${sold}${result}</div>`;
+  return `<div class="product-stock-sales-v505" title="${hint}"><div>${sold}</div><div>${result}</div></div>`;
+}
+
+function renderProductImportBadgesV538(latestBatch) {
   const batchHint = escapeHTML(latestBatch?.number || "暂无可核对的进口记录");
-  const importedQuantity = latestBatch?.productQuantity == null
-    ? "—" : `${formatNumber(latestBatch.productQuantity)}<small>棵</small>`;
-  const importedTotal = latestBatch?.productTotal == null ? "—" : formatMoney(latestBatch.productTotal, "RM ");
-  return `<div class="product-stock-sales-v505">
-    <div class="product-stock-import-stat-v537" title="${batchHint}"><span>最近一批进口数量</span><div><strong>${importedQuantity}</strong></div></div>
-    <div class="product-stock-import-stat-v537" title="${batchHint}"><span>最近一批进口总额</span><strong>${importedTotal}</strong></div>
-    <div title="${hint}">${sold}</div>
-    <div title="${hint}">${result}</div>
-  </div>`;
+  const quantity = latestBatch?.productQuantity == null ? "—" : `${formatNumber(latestBatch.productQuantity)} 棵`;
+  const total = latestBatch?.productTotal == null ? "—" : formatMoney(latestBatch.productTotal, "RM ");
+  return `<span class="product-stock-import-stat-v538" title="${batchHint}">最近进货 <strong>${quantity}</strong></span>
+          <span class="product-stock-import-stat-v538" title="${batchHint}">进货额 <strong>${total}</strong></span>`;
 }
 
 let inventorySalesDetailsScheduledV505 = false;

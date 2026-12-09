@@ -7005,31 +7005,6 @@ body.system-media-preview-open-v305{overflow:hidden}
 }
 
 
-/* V43.8 — Product Management copy-product button beside Product ID. */
-.product-stock-title-row-v256 .product-stock-copy-product-v438{
-  flex:0 0 auto;
-  min-width:76px;
-  max-width:86px;
-  margin:0;
-}
-@media(max-width:720px){
-  .product-stock-title-row-v256 .product-stock-copy-product-v438{
-    min-width:68px;
-    max-width:72px;
-    padding:4px 6px;
-    font-size:.72rem;
-  }
-}
-@media(max-width:420px){
-  .product-stock-title-row-v256 .product-stock-copy-product-v438{
-    min-width:62px;
-    max-width:66px;
-    padding-inline:4px;
-    font-size:.68rem;
-  }
-}
-
-
 /* V44.0 — compact global shipping responsibility selector with persistent save status. */
 .shipping-responsibility-settings-v440{padding:16px 18px}
 .shipping-responsibility-settings-v440 h3{margin:0 0 4px;font-size:18px;line-height:1.25}
@@ -7069,26 +7044,6 @@ body.system-media-preview-open-v305{overflow:hidden}
 .promotion-main-grid-single-v441 label:first-child{grid-column:auto!important}
 @media(max-width:560px){.commission-settings-v441{padding:14px}.commission-settings-row-v441{grid-template-columns:1fr 1fr;gap:8px}.commission-settings-row-v441 label{grid-column:1/-1}.commission-settings-row-v441 input{max-width:none;width:100%;box-sizing:border-box}.commission-reset-v441{width:100%!important}.commission-settings-actions-v441{align-items:stretch;flex-direction:column-reverse;gap:7px}.commission-save-v441{width:100%!important}.commission-status-v441{text-align:left;min-height:18px}}
 
-
-/* V44.7 — Product Management mobile title cleanup.
-   Keep Chinese name + Product ID on one line; move Copy Product beside English name only on mobile. */
-/* V44.9 — Product Management mobile identity row.
-   Keep Product ID with the Chinese name; place a compact Copy Product button directly beside English name. */
-.product-stock-english-row-v447{min-width:0}
-.product-stock-copy-mobile-v447{display:none!important}
-@media(max-width:720px){
-  .product-stock-copy-desktop-v447{display:none!important}
-  .product-stock-english-row-v447{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-width:0;margin:5px 0 10px}
-  .product-stock-english-row-v447 .product-stock-english-edit-btn-v266{flex:0 1 auto;min-width:0;max-width:calc(100% - 92px)!important;width:auto!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .product-stock-english-row-v447 .product-stock-copy-mobile-v447{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;min-width:0;max-width:none;margin:0;padding:4px 8px;font-size:.74rem;line-height:1.15}
-  .product-stock-title-row-v256{margin-bottom:0}
-  .product-stock-title-row-v256 .product-stock-name-v256{max-width:calc(100% - 82px)}
-}
-@media(max-width:420px){
-  .product-stock-english-row-v447{gap:8px}
-  .product-stock-english-row-v447 .product-stock-english-edit-btn-v266{max-width:calc(100% - 84px)!important}
-  .product-stock-english-row-v447 .product-stock-copy-mobile-v447{padding-inline:6px;font-size:.70rem}
-}
 
 /* V45.1 History sold quantity: reuse Product Import category/species resolver. */
 .history-sold-category-breakdown-v451{
@@ -7432,24 +7387,73 @@ button.history-species-toggle-v470{
   white-space: normal;
 }
 
-/* Keep the sales figures beside the English name when there is room. */
-.product-stock-card-v256 .product-stock-english-row-v447 {
+/* Product identity and recent import figures. */
+.product-stock-header-v538 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  margin: 5px 0 10px;
+  margin-bottom: 10px;
 }
-.product-stock-card-v256 .product-stock-english-row-v447 .product-stock-english-edit-btn-v266 {
+.product-stock-header-v538 .product-stock-title-row-v256 {
+  margin: 0;
+  max-width: 100%;
+}
+.product-stock-header-v538 .product-stock-name-v256 {
+  max-width: none;
+}
+.product-stock-import-row-v538 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.product-stock-import-row-v538 .product-stock-copy-product-v438 {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: .78rem;
+}
+.product-stock-import-stat-v538 {
+  padding: 4px 7px;
+  border: 1px solid #cce0d4;
+  border-radius: 7px;
+  background: #f1f7f3;
+  color: #17613a;
+  font-size: .78rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.product-stock-import-stat-v538 strong {
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+}
+.product-stock-header-v538 .product-stock-english-row-v447 {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.product-stock-header-v538 .product-stock-english-edit-btn-v266 {
+  width: auto !important;
+  max-width: 100%;
   margin: 0 !important;
 }
 .product-stock-sales-v505 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, auto));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px 10px;
-  min-width: 0;
   max-width: 100%;
-  margin-inline-start: auto;
+}
+@media (max-width: 720px) {
+  .product-stock-header-v538 .product-stock-title-row-v256 { order: 1; flex-basis: 100%; }
+  .product-stock-header-v538 .product-stock-english-row-v447 { order: 2; }
+  .product-stock-import-row-v538 { order: 3; gap: 4px; flex-basis: 100%; }
+  .product-stock-header-v538 .product-stock-sales-v505 { order: 4; }
+  .product-stock-import-row-v538 .product-stock-copy-product-v438,
+  .product-stock-import-stat-v538 { padding-inline: 5px; font-size: .72rem; }
+  .product-stock-import-stat-v538 strong { font-size: .78rem; }
 }
 .product-stock-sales-v505 > div {
   display: flex;
@@ -7467,14 +7471,8 @@ button.history-species-toggle-v470{
   font-weight: 600;
   line-height: 1.3;
 }
-.product-stock-sales-v505 > .product-stock-import-stat-v537 {
-  border-color: #cce0d4;
-  background: #f1f7f3;
-  color: #17613a;
-}
 .product-stock-sales-v505 > div > div,
-.product-stock-sales-v505 b,
-.product-stock-import-stat-v537 strong { white-space: nowrap; }
+.product-stock-sales-v505 b { white-space: nowrap; }
 .product-stock-sales-v505 strong,
 .product-stock-sales-v505 b {
   font-size: 20px;
