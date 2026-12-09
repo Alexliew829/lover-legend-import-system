@@ -7387,112 +7387,76 @@ button.history-species-toggle-v470{
   white-space: normal;
 }
 
-/* Product identity and recent import figures. */
-.product-stock-header-v538 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
+/* Same product card header and statistics on mobile and desktop. */
+.product-stock-header-v539 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   margin-bottom: 10px;
 }
-.product-stock-header-v538 .product-stock-title-row-v256 {
+.product-stock-header-v539 .product-stock-title-row-v256 {
   margin: 0;
   max-width: 100%;
 }
-.product-stock-header-v538 .product-stock-name-v256 {
+.product-stock-header-v539 .product-stock-name-v256 {
   max-width: none;
 }
-.product-stock-import-row-v538 {
+.product-stock-header-v539 .product-stock-english-row-v447 {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   min-width: 0;
-  max-width: 100%;
 }
-.product-stock-import-row-v538 .product-stock-copy-product-v438 {
+.product-stock-header-v539 .product-stock-english-edit-btn-v266 {
+  min-width: 0;
+  width: auto !important;
+  margin: 0 !important;
+  overflow-wrap: anywhere;
+}
+.product-stock-header-v539 .product-stock-copy-product-v438 {
   flex: 0 0 auto;
   min-width: 0;
   margin: 0;
   padding: 4px 8px;
   font-size: .78rem;
 }
-.product-stock-import-stat-v538 {
-  padding: 4px 7px;
-  border: 1px solid #cce0d4;
-  border-radius: 7px;
-  background: #f1f7f3;
-  color: #17613a;
-  font-size: .78rem;
-  line-height: 1.3;
-  white-space: nowrap;
+.product-stock-stats-v539 {
+  justify-self: end;
+  display: grid;
+  width: min(92%, 336px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 6px;
 }
-.product-stock-import-stat-v538 strong {
-  font-size: .9rem;
-  font-variant-numeric: tabular-nums;
-}
-.product-stock-header-v538 .product-stock-english-row-v447 {
-  flex: 0 0 100%;
+.product-stock-stat-v539 {
   min-width: 0;
-}
-.product-stock-header-v538 .product-stock-english-edit-btn-v266 {
-  width: auto !important;
-  max-width: 100%;
-  margin: 0 !important;
-}
-.product-stock-sales-v505 {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  max-width: 100%;
-}
-@media (max-width: 720px) {
-  .product-stock-header-v538 .product-stock-title-row-v256 { order: 1; flex-basis: 100%; }
-  .product-stock-header-v538 .product-stock-english-row-v447 { order: 2; }
-  .product-stock-import-row-v538 { order: 3; gap: 4px; flex-basis: 100%; }
-  .product-stock-header-v538 .product-stock-sales-v505 { order: 4; }
-  .product-stock-import-row-v538 .product-stock-copy-product-v438,
-  .product-stock-import-stat-v538 { padding-inline: 5px; font-size: .72rem; }
-  .product-stock-import-stat-v538 strong { font-size: .78rem; }
-}
-.product-stock-sales-v505 > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 6px 10px;
+  padding: 6px 9px;
   border: 1px solid #edd5b0;
   border-radius: 8px;
   background: #fffaf2;
   color: #755229;
-  font-size: 15px;
-  font-weight: 600;
+  text-align: right;
   line-height: 1.3;
 }
-.product-stock-sales-v505 > div > div,
-.product-stock-sales-v505 b { white-space: nowrap; }
-.product-stock-sales-v505 strong,
-.product-stock-sales-v505 b {
-  font-size: 20px;
+.product-stock-stat-v539 span {
+  display: block;
+  font-size: .78rem;
+  font-weight: 600;
+}
+.product-stock-stat-v539 strong {
+  display: block;
+  color: #17613a;
+  font-size: .96rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-.product-stock-sales-v505 strong { color: #17613a; }
-.product-stock-sales-v505 b { color: #b42318; }
-.product-stock-sales-v505 small {
-  margin-inline-start: 3px;
-  font-size: 13px;
+.product-stock-stat-import-v539 {
+  border-color: #cce0d4;
+  background: #f1f7f3;
+  color: #17613a;
 }
-@media (max-width: 700px) {
-  .product-stock-sales-v505 > div {
-    font-size: 14px;
-    padding: 5px 8px;
-  }
-  .product-stock-sales-v505 strong,
-  .product-stock-sales-v505 b { font-size: 18px; }
-}
+.product-stock-stat-profit-v539 strong { color: #b42318; }
 
 /* V51.8: keep history type next to the keyword on desktop and mobile. */
 .history-lookup-row #historyLookupInput {
