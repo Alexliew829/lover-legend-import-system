@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.0 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.1 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.0 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.1 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16817,6 +16817,11 @@ function bindProductIdSafeRenameV302() {
 }
 
 
+function renderProductNoteCopyV541(value, label) {
+  const safe = escapeHTML(value);
+  return `<button type="button" class="product-stock-note-copy-v541" data-note-copy-value="${safe}" title="点击复制${label}" aria-label="复制${label}：${safe}">${safe}</button>`;
+}
+
 function buildProductAdjustmentNotesPanel(product) {
   const adjustments = getProductStockAdjustments(product)
     .slice()
@@ -16848,9 +16853,9 @@ function buildProductAdjustmentNotesPanel(product) {
         <div class="product-stock-note-main">
           <strong>${escapeHTML(first?.date || "-")}</strong>
           <span>${isNoteOnly ? "备注" : `${escapeHTML(getHistoryAdjustmentLabel(first))} ${escapeHTML(deltaText)}`}</span>
-          ${!isNoteOnly && importNumbers.length ? `<small>进口编号 ${escapeHTML(importNumbers.join(" / "))}</small>` : ""}
+          ${!isNoteOnly && importNumbers.length ? `<small>进口编号 ${importNumbers.map(number => renderProductNoteCopyV541(number, "进口编号")).join(" / ")}</small>` : ""}
         </div>
-        <div class="product-stock-note-text ${note ? "" : "is-empty"}">${note ? escapeHTML(note) : "—"}</div>
+        <div class="product-stock-note-text ${note ? "" : "is-empty"}">${note ? renderProductNoteCopyV541(note, "备注") : "—"}</div>
         <button type="button"
                 class="product-stock-note-edit-btn"
                 data-product-id="${escapeHTML(product?.id || "")}"
@@ -16959,6 +16964,12 @@ function bindProductAdjustmentNoteEdit() {
   if (!output || output.dataset.noteEditBound === "1") return;
   output.dataset.noteEditBound = "1";
   output.addEventListener("click", event => {
+    const copyButton = event.target.closest(".product-stock-note-copy-v541");
+    if (copyButton) {
+      event.preventDefault(); event.stopPropagation();
+      void copyHistoryText(copyButton.dataset.noteCopyValue, "已复制");
+      return;
+    }
     const editButton = event.target.closest(".product-stock-note-edit-btn");
     if (editButton) {
       event.preventDefault(); event.stopPropagation();
@@ -21870,23 +21881,44 @@ function getClearanceMarginV478(product, price, rules, originIndex, currentMinim
   return price > 0 ? (price - base - extra) / price * 100 : null;
 }
 
-function renderClearancePriceV478(product, map, rules, originIndex, currentMinimumPrice) {
-  const id = canonicalizeProductIdV449(product.id, getProductIdAliasesV449());
-  const price = map[id]?.price || 0;
+function getClearanceCardDisplayV541(product, price, rules, originIndex, currentMinimumPrice) {
   const margin = getClearanceMarginV478(product, price, rules, originIndex, currentMinimumPrice);
-  const rate = Number.isFinite(margin) ? `${margin.toFixed(2)}%` : "—";
-  return `<button type="button" class="product-stock-channel-price-v462 product-stock-metric-v256 clearance-price-v478" data-product-id="${escapeHTML(id)}" data-edit-type="clearancePrice" aria-label="长按修改抛售价格" title="长按修改抛售价格；利润率扣含盆／含本地运费成本"><span>抛售价格</span><div class="channel-price-values-v471"><strong>${formatMoney(price,"RM ")}</strong><span class="channel-margin-v471"><span class="channel-margin-label-v473">利润率</span><b>${rate}</b></span></div></button>`;
+  return {price: formatMoney(price, "RM "), rate: Number.isFinite(margin) ? `${margin.toFixed(2)}%` : "—"};
 }
 
+function renderClearancePriceV478(product, map, rules, originIndex, currentMinimumPrice) {
+  const id = canonicalizeProductIdV449(product.id, getProductIdAliasesV449());
+  const saving = Boolean(id && clearanceSavingIdV541 === id);
+  const display = getClearanceCardDisplayV541(product, map[id]?.price || 0, rules, originIndex, currentMinimumPrice);
+  return `<button type="button" class="product-stock-channel-price-v462 product-stock-metric-v256 clearance-price-v478" data-product-id="${escapeHTML(id)}" data-edit-type="clearancePrice" aria-busy="${saving}" aria-label="${saving ? "抛售价格保存中" : "长按修改抛售价格"}" title="长按修改抛售价格；利润率扣含盆／含本地运费成本"><span data-clearance-label-v541>${saving ? "保存中…" : "抛售价格"}</span><div class="channel-price-values-v471"><strong>${display.price}</strong><span class="channel-margin-v471"><span class="channel-margin-label-v473">利润率</span><b>${display.rate}</b></span></div></button>`;
+}
+
+function updateClearanceCardV541(id, saving, display) {
+  const cards = document.getElementById("batchProductStockResults");
+  for (const button of cards?.querySelectorAll(".clearance-price-v478") || []) {
+    if (button.dataset.productId !== id) continue;
+    button.setAttribute("aria-busy", String(saving));
+    button.setAttribute("aria-label", saving ? "抛售价格保存中" : "长按修改抛售价格");
+    button.querySelector("[data-clearance-label-v541]").textContent = saving ? "保存中…" : "抛售价格";
+    if (display) {
+      button.querySelector(".channel-price-values-v471 > strong").textContent = display.price;
+      button.querySelector(".channel-margin-v471 b").textContent = display.rate;
+    }
+  }
+}
+
+let clearanceSavingIdV541 = "";
 let clearanceEditBusyV478 = false;
 let clearanceEditCooldownV478 = 0;
 async function editClearancePriceV478(productId) {
   if (clearanceEditBusyV478 || Date.now() < clearanceEditCooldownV478) return;
   clearanceEditBusyV478 = true;
   const status = document.getElementById("batchProductStockStatus");
+  let confirmed = false;
   try {
-    const id = canonicalizeProductIdV449(productId,getProductIdAliasesV449());
-    const product = getProducts().find(p => canonicalizeProductIdV449(p.id,getProductIdAliasesV449()) === id);
+    const aliases = getProductIdAliasesV449();
+    const id = canonicalizeProductIdV449(productId, aliases);
+    const product = getProducts().find(p => canonicalizeProductIdV449(p.id, aliases) === id);
     if (!product) throw new Error("找不到这个产品。");
     const entry = getClearancePriceMapV478()[id];
     const entered = window.prompt(`修改抛售价格：${product.name}\n请输入 RM 金额，最多2位小数；0表示未设置。`, (entry?.price || 0).toFixed(2));
@@ -21894,18 +21926,31 @@ async function editClearancePriceV478(productId) {
     const price = normalizeMinimumPriceInput(entered);
     if (price === null || !Number.isSafeInteger(Math.round(price * 100))) throw new Error("抛售价格必须是0或正数，最多2位小数。");
     if (price === (entry?.price || 0)) return;
+    clearanceSavingIdV541 = id;
+    updateClearanceCardV541(id, true);
     if (status) status.textContent = "同步中：抛售价格";
     const data = await updateClearancePriceFastV478(id, price, String(entry?.operationId || ""));
+    confirmed = true;
     const settings = loadJSON("importSystemSettings", {});
     saveJSON("importSystemSettings", {...settings, clearancePricesV478:data.clearancePricesV478});
-    renderBatchProductStockResults();
-    if (status) status.textContent = `已更新：${product.name} 抛售价格 ${formatMoney(price,"RM ")}`;
+    const latestProduct = getProducts().find(p => canonicalizeProductIdV449(p.id, aliases) === id) || product;
+    const rules = getMinimumPriceRulesV160();
+    const originIndex = getMinimumPriceOriginIndexV160();
+    const minimum = getOrdinaryCurrentMinimumPriceV462(latestProduct, rules, originIndex);
+    const display = getClearanceCardDisplayV541(latestProduct, price, rules, originIndex, minimum);
+    updateClearanceCardV541(id, false, display);
+    if (status) status.textContent = `已更新：${product.name} 抛售价格 ${display.price}`;
   } catch (error) {
-    if (status) status.textContent = "抛售价格未确认保存，请重试";
-    alert(error?.message || "抛售价格同步失败");
+    if (status) status.textContent = confirmed
+      ? "云端已保存抛售价格，请同步以更新本机显示"
+      : "抛售价格未确认保存，请先同步核对";
+    alert(confirmed ? "云端已保存抛售价格，请同步以更新本机显示。" : (error?.message || "抛售价格同步失败"));
   } finally {
+    const savingId = clearanceSavingIdV541;
+    clearanceSavingIdV541 = "";
     clearanceEditBusyV478 = false;
     clearanceEditCooldownV478 = Date.now() + 1200;
+    if (savingId) updateClearanceCardV541(savingId, false);
   }
 }
 

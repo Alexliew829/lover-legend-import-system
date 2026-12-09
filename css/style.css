@@ -3930,6 +3930,24 @@ html, body {
 .product-stock-note-row:last-child { border-bottom: 0; }
 .product-stock-note-main { display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; }
 .product-stock-note-main small { color: var(--muted); }
+.product-stock-note-copy-v541 {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: .18em;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  cursor: pointer;
+}
+.product-stock-note-copy-v541:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
 .product-stock-note-text { color: #333; word-break: break-word; }
 .product-stock-note-text.is-empty { color: var(--muted); }
 .product-stock-note-edit-btn {
