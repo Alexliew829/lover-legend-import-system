@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.5 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.7 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.5 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V53.7 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -15893,8 +15893,37 @@ function buildImportCostLookupV499() {
   };
 }
 
+// Sum this product’s original quantities and saved import costs in the selected batch.
+function getProductImportStatsV537(candidates, latest) {
+  let quantity = 0, total = 0;
+  let hasQuantity = true, hasTotal = true;
+  const seen = new Set();
+  for (const item of candidates) {
+    const sameBatch = item === latest || (item.batchId && latest.batchId
+      ? item.batchId === latest.batchId
+      : item.number && latest.number && item.number.toUpperCase() === latest.number.toUpperCase());
+    if (!sameBatch) continue;
+    const id = String(item.record.id ?? "").trim();
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    const originalQuantity = getSafeDisplayOriginalQuantity(item.record);
+    if (Number.isFinite(originalQuantity) && originalQuantity > 0) quantity += originalQuantity;
+    else hasQuantity = false;
+
+    const savedTotal = Number(item.record.batchTotal);
+    const amount = Number.isFinite(savedTotal) && savedTotal > 0 ? savedTotal
+      : Number(item.record.unitCost) * originalQuantity;
+    if (Number.isFinite(amount) && amount > 0) total += amount;
+    else hasTotal = false;
+  }
+  return {
+    productQuantity: hasQuantity && Number.isFinite(quantity) ? quantity : null,
+    productTotal: hasTotal && Number.isFinite(total) ? total : null
+  };
+}
+
 // Batch display only: select by arrival, without prioritizing remaining stock.
-function getImportCostComparisonV483(product, lookup = null) {
+function getImportCostComparisonV483(product, lookup = null, includeProductStats = false) {
   const clean = value => String(value ?? "").trim();
   const aliases = lookup?.aliases || getProductIdAliasesV449();
   const productId = canonicalizeProductIdV449(product.id, aliases);
@@ -15942,7 +15971,9 @@ function getImportCostComparisonV483(product, lookup = null) {
     unitPrice: Number(item.record.unitPrice),
     estimateSource: { record: item.record, batch: item.batch }
   } : null;
-  return { latest: toCost(newest), previous: toCost(previous) };
+  const latest = toCost(newest);
+  if (latest && includeProductStats) Object.assign(latest, getProductImportStatsV537(candidates, newest));
+  return { latest, previous: toCost(previous) };
 }
 
 function renderImportCostContextV482(batchCost) {
@@ -16646,7 +16677,7 @@ function renderBatchProductStockResults() {
     // V40.3: use the same proven minimum-price profit calculation as the inventory/home cards.
     // This remains display-only: no pricing, promotion, inventory, FIFO or sync logic is changed.
     const profitInfoV387 = getProductMinimumProfitV205(product, suggestedPriceRulesV462, suggestedPriceOriginIndexV462);
-    const latestBatchV507 = getImportCostComparisonV483(product, importCostLookupV507).latest;
+    const latestBatchV507 = getImportCostComparisonV483(product, importCostLookupV507, true).latest;
     const latestCostV507 = latestBatchV507
       ? getLatestImportCostDisplayV499(latestBatchV507, profitInfoV387.freight, productIdV256) : null;
     const profitToneV387 = profitInfoV387.profit < 0 ? "loss" : profitInfoV387.profit > 0 ? "gain" : "neutral";
@@ -16677,7 +16708,7 @@ function renderBatchProductStockResults() {
       <div class="product-stock-english-row-v447">
         <button type="button" class="product-stock-english-edit-btn-v266" data-product-id="${escapeHTML(productIdV256)}" aria-label="点击复制英文名；长按修改英文名" title="点击复制英文名；长按修改英文名">${escapeHTML(productEnglishNameV262(product)||"英文名：未设置")}</button>
         ${productIdV256 ? buildProductManagementCopyButtonV438(productIdV256, "product-stock-copy-mobile-v447") : ""}
-        ${renderInventorySalesBadgeV505(product, true)}
+        ${renderInventorySalesBadgeV505(product, true, latestBatchV507)}
       </div>
 
       <div class="product-stock-modify-card-v376">
@@ -18940,7 +18971,7 @@ function getInventoryProductSalesV505(product, analytics) {
   };
 }
 
-function renderInventorySalesBadgeV505(product, compact = false) {
+function renderInventorySalesBadgeV505(product, compact = false, latestBatch = null) {
   const quantity = Number(product?.netSoldQuantity) || 0;
   const covered = Number(product?.soldProfitCoveredQuantity) || 0;
   const partial = covered > 0 && covered < quantity;
@@ -18949,9 +18980,17 @@ function renderInventorySalesBadgeV505(product, compact = false) {
   const hint = missing ? "销售利润明细未取得" : partial ? `仅含 ${covered} / ${quantity} 棵的已知利润` : "全部历史净售出";
   const sold = `<span>售出数量</span><div><strong>${formatNumber(quantity)}</strong><small>棵</small></div>`;
   const result = `<span class="inventory-cumulative-profit-v146">累计利润</span><b>${profit}</b>`;
-  return compact
-    ? `<div class="product-stock-sales-v505" title="${hint}"><div>${sold}</div><div>${result}</div></div>`
-    : `<div class="inventory-sold-quantity" title="${hint}">${sold}${result}</div>`;
+  if (!compact) return `<div class="inventory-sold-quantity" title="${hint}">${sold}${result}</div>`;
+  const batchHint = escapeHTML(latestBatch?.number || "暂无可核对的进口记录");
+  const importedQuantity = latestBatch?.productQuantity == null
+    ? "—" : `${formatNumber(latestBatch.productQuantity)}<small>棵</small>`;
+  const importedTotal = latestBatch?.productTotal == null ? "—" : formatMoney(latestBatch.productTotal, "RM ");
+  return `<div class="product-stock-sales-v505">
+    <div class="product-stock-import-stat-v537" title="${batchHint}"><span>最近一批进口数量</span><div><strong>${importedQuantity}</strong></div></div>
+    <div class="product-stock-import-stat-v537" title="${batchHint}"><span>最近一批进口总额</span><strong>${importedTotal}</strong></div>
+    <div title="${hint}">${sold}</div>
+    <div title="${hint}">${result}</div>
+  </div>`;
 }
 
 let inventorySalesDetailsScheduledV505 = false;
