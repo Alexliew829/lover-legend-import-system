@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.2 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.3 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.2 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.3 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16664,6 +16664,7 @@ function renderBatchProductStockResults() {
   const suggestedPriceOriginIndexV462 = getMinimumPriceOriginIndexV160();
   const clearanceMapV478 = getClearancePriceMapV478();
   const importCostLookupV507 = buildImportCostLookupV499();
+  const productMediaLinksV543 = getProductMediaLinksV229();
   output.innerHTML = products.map(product => {
     const originalRecordV219 = getPreferredOriginalCostRecordV219(product, keyword);
     const batchV219 = originalRecordV219
@@ -16707,7 +16708,10 @@ function renderBatchProductStockResults() {
         </div>
         <div class="product-stock-english-row-v447">
           <button type="button" class="product-stock-english-edit-btn-v266" data-product-id="${escapeHTML(productIdV256)}" aria-label="点击复制英文名；长按修改英文名" title="点击复制英文名；长按修改英文名">${escapeHTML(productEnglishNameV262(product)||"英文名：未设置")}</button>
-          ${buildProductManagementCopyButtonV438(productIdV256)}
+          <div class="product-stock-media-actions-v543">
+            ${buildProductManagementCopyButtonV438(productIdV256)}
+            ${renderProductManagementMediaV543(productIdV256, productMediaLinksV543)}
+          </div>
         </div>
         ${renderInventorySalesBadgeV505(product, latestBatchV507)}
       </div>
@@ -16737,6 +16741,7 @@ function renderBatchProductStockResults() {
   bindProductEnglishNameEditV266();
   bindProductStockLongPress();
   bindProductAdjustmentNoteEdit();
+  bindProductManagementMediaV543(output);
 }
 
 
@@ -19664,6 +19669,34 @@ function saveProductMediaLinksV229(links) {
   const settings = loadJSON("importSystemSettings", {});
   saveJSON("importSystemSettings", { ...settings, productMediaLinksV229: links || {} });
   if (typeof markCloudSettingsSaved === "function") markCloudSettingsSaved();
+}
+
+function getProductManagementMediaUrlV543(mediaMap, productId, type) {
+  if (type !== "photo" && type !== "video") return "";
+  const url = String(mediaMap[productId]?.[type] || "").trim();
+  return /^https?:\/\//i.test(url) ? url : "";
+}
+
+function renderProductManagementMediaV543(productId, mediaMap) {
+  if (!productId) return "";
+  const safeId = escapeHTML(productId);
+  const button = (type, label) => getProductManagementMediaUrlV543(mediaMap, productId, type)
+    ? `<button type="button" class="product-stock-media-open-v543 ${type}" data-product-media-id-v543="${safeId}" data-product-media-type-v543="${type}" aria-label="打开${label}"><span class="inventory-media-dot-v236 ${type}" aria-hidden="true"></span>${label}</button>`
+    : "";
+  return button("photo", "照片") + button("video", "视频");
+}
+
+function bindProductManagementMediaV543(output) {
+  if (output.dataset.mediaPreviewBoundV543 === "1") return;
+  output.dataset.mediaPreviewBoundV543 = "1";
+  output.addEventListener("click", event => {
+    const button = event.target.closest(".product-stock-media-open-v543");
+    if (!button) return;
+    const {productMediaIdV543, productMediaTypeV543} = button.dataset;
+    const url = getProductManagementMediaUrlV543(getProductMediaLinksV229(), productMediaIdV543, productMediaTypeV543);
+    if (url) openSystemMediaPreviewV305(productMediaTypeV543, url, productMediaTypeV543 === "video" ? "视频" : "照片");
+    else window.alert("这个产品的媒体链接已移除或不可用。");
+  });
 }
 
 function renderProductMediaStatusV236(productId, mediaMap = null) {

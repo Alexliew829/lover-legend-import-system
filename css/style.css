@@ -7424,6 +7424,7 @@ button.history-species-toggle-v470{
 }
 .product-stock-header-v539 .product-stock-english-row-v447 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -7440,6 +7441,48 @@ button.history-species-toggle-v470{
   margin: 0;
   padding: 4px 8px;
   font-size: .78rem;
+}
+.product-stock-media-actions-v543 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.product-stock-media-open-v543 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 7px;
+  border: 1px solid;
+  border-radius: 6px;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.product-stock-media-open-v543.photo {
+  color: #7a5a00;
+  border-color: #e3c65c;
+  background: #fff7cf;
+}
+.product-stock-media-open-v543.video {
+  color: #0b66b3;
+  border-color: #8fc4ef;
+  background: #edf6ff;
+}
+.product-stock-media-open-v543 .inventory-media-dot-v236 {
+  width: 8px !important;
+  height: 8px !important;
+  min-width: 8px;
+  flex: 0 0 auto;
+}
+.product-stock-media-open-v543:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .product-stock-stats-v539 {
   justify-self: end;
