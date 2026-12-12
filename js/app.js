@@ -2714,7 +2714,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.3 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.4 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2840,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.3 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.4 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -3358,7 +3358,7 @@ function averageCostAuditMatchesV359(entry, keyword, startDate, endDate, searchI
       index:searchIndexV454 || undefined,
       includeIndexedLogistics:false
     });
-    if (queryInfoV454.strictPrefix) {
+    if (queryInfoV454.strictPrefix || queryInfoV454.combinedWords.length || queryInfoV454.modelSuffix) {
       if (!productMatchV454) return false;
     } else {
       const haystack = [entry?.reason, entry?.beforeAverageCost, entry?.afterAverageCost, "平均成本手动修改"]
@@ -3418,8 +3418,14 @@ function renderCostRevisionHistory() {
   const keyword = String(
     document.getElementById("costRevisionHistorySearch")?.value || ""
   ).trim().toLowerCase();
+  const searchIndexV454 = keyword ? getUnifiedProductSearchIndexV454() : null;
   const rows = getCostRevisionHistory().filter(entry => {
     if (!keyword) return true;
+    if ((entry.productId || entry.productName) && unifiedProductSearchMatchesV454(
+      { id:entry.productId, name:entry.productName },
+      keyword,
+      { index:searchIndexV454, includeIndexedLogistics:false, productNameOnlyForNumeric:true }
+    )) return true;
     return [
       entry.importNumber,
       entry.fieldLabel,
@@ -6649,9 +6655,8 @@ function originalCostMatchesBatchItemV216(item, queryValue) {
   return originalCostNumberMatchesV216(item?.unitPrice, queryValue);
 }
 
-// V24.6: a pure numeric product-search query is reserved exclusively for
-// exact Original Cost matching. It must never fall through to product names,
-// IDs, import numbers, tracking numbers, dates, quantities, or other numeric text.
+// V24.6: pure numeric queries still use the amount route (rather than logistics).
+// The shared matcher additionally checks an exact 3–4 digit product name suffix.
 function isOriginalCostOnlySearchV218(queryValue) {
   return parseOriginalCostSearchQueryV216(queryValue) !== null;
 }
@@ -6672,6 +6677,12 @@ function isProductFuzzySearchReadyV238(queryValue) {
 // Shimpaku). Three or more Latin letters may use English fuzzy matching.
 let unifiedProductSearchIndexCacheV454 = null;
 
+function getProductNameModelSuffixV544(name) {
+  // Match the entire trailing number, not the last digits of a longer model.
+  const digits = String(name || "").normalize("NFKC").trim().match(/\d+$/)?.[0] || "";
+  return /^\d{3,4}$/.test(digits) ? digits : "";
+}
+
 function parseUnifiedProductSearchQueryV454(queryValue) {
   const raw = String(queryValue || "").normalize("NFKC").trim();
   const normalized = normalizeSmartSearchText(raw);
@@ -6683,6 +6694,16 @@ function parseUnifiedProductSearchQueryV454(queryValue) {
     /^[a-z]{2}$/i.test(normalized) &&
     /^[A-Za-z][\s\u3000._\-/]*[A-Za-z]$/.test(raw)
   );
+  // Preserve standalone formatted costs and two-letter aliases (e.g. C M).
+  const words = numericOriginalCost === null && !strictPrefix
+    ? raw.split(/\s+/).map(value => ({
+        text: normalizeUnifiedSearchFieldV454(value),
+        prefix: /^[A-Za-z]{2}$/.test(value) ? value.toUpperCase() : "",
+        model: /^\d{3,4}$/.test(value) ? value : ""
+      })).filter(word => word.text)
+    : [];
+  const combinedWords = words.length > 1 ? words : [];
+  const modelSuffix = /^\d{3,4}$/.test(raw) ? raw : "";
   const hasChinese = /[\u3400-\u9fff]/.test(raw);
   const hasDigit = /\d/.test(raw);
   const hasLatin = /[A-Za-z]/.test(raw);
@@ -6691,6 +6712,9 @@ function parseUnifiedProductSearchQueryV454(queryValue) {
     normalized,
     exactNameKey,
     numericOriginalCost,
+    combinedWords,
+    hasModelWord: combinedWords.some(word => word.model),
+    modelSuffix,
     strictPrefix,
     prefix: strictPrefix ? normalized.toUpperCase() : "",
     hasChinese,
@@ -6864,6 +6888,7 @@ function createUnifiedProductSearchEntryV454(product, context) {
     product,
     actualId,
     canonicalId,
+    modelSuffixV544:getProductNameModelSuffixV544(name),
     ids,
     names,
     prefixes,
@@ -6980,7 +7005,13 @@ function unifiedProductSearchMatchesV454(productLike, queryValue, options = {}) 
   const providedCosts = Array.isArray(options.originalCostValues)
     ? options.originalCostValues
     : (options.originalCostValues === undefined ? [] : [options.originalCostValues]);
+  const matchesModelSuffix = suffix => Boolean(suffix && (
+    entry.modelSuffixV544 === suffix ||
+    getProductNameModelSuffixV544(productLike?.productName || productLike?.name) === suffix
+  ));
   if (queryInfo.numericOriginalCost !== null) {
+    if (matchesModelSuffix(queryInfo.modelSuffix)) return true;
+    if (options.productNameOnlyForNumeric) return false;
     const values = options.originalCostScope === "provided"
       ? providedCosts
       : [...entry.originalCosts, ...providedCosts];
@@ -7000,6 +7031,19 @@ function unifiedProductSearchMatchesV454(productLike, queryValue, options = {}) 
   const logisticsFields = options.includeIndexedLogistics === false
     ? []
     : entry.normalizedLogistics;
+
+  if (queryInfo.combinedWords.length) {
+    const fields = [...textFields, ...logisticsFields];
+    if (queryInfo.combinedWords.every(word => {
+      if (word.model) return matchesModelSuffix(word.model);
+      if (word.prefix) return entry.prefixes.has(word.prefix) || entry.supplierPrefixesV461?.has(word.prefix) === true;
+      return fields.some(field => field.includes(word.text));
+    })) return true;
+
+    // Product terms cannot fall back to scattered characters or digit substrings.
+    // Keep the existing joined-code lookup for a spaced import/tracking code.
+    if (queryInfo.hasChinese || queryInfo.hasModelWord || !queryInfo.codeQuery) return false;
+  }
 
   if (queryInfo.codeQuery) {
     return idFields.some(field => field.includes(queryInfo.normalized)) ||
@@ -7064,7 +7108,9 @@ function getBatchShipmentLocalNumberV235(batch) {
 
 function shipmentLocalNumberMatchesV235(value, queryValue) {
   if (!String(queryValue || "").trim()) return true;
-  if (isOriginalCostOnlySearchV218(queryValue)) return false;
+  const query = parseUnifiedProductSearchQueryV454(queryValue);
+  if (query.numericOriginalCost !== null || query.hasModelWord ||
+      (query.hasChinese && query.combinedWords.some(word => word.prefix))) return false;
   return smartSearchMatches(String(value || ""), queryValue);
 }
 
@@ -10979,7 +11025,8 @@ function historyProductMatchesKeyword(product, keyword, searchIndexV454 = null) 
     extraText:[product?.productName, product?.name, product?.productId, product?.id, product?.category],
     includeIndexedLogistics:false,
     originalCostScope: product?.unitPrice !== undefined ? "provided" : undefined,
-    originalCostValues: product?.unitPrice !== undefined ? [product.unitPrice] : []
+    originalCostValues: product?.unitPrice !== undefined ? [product.unitPrice] : [],
+    productNameOnlyForNumeric: product?.unitPrice === undefined
   });
 }
 
@@ -11704,7 +11751,8 @@ function getHistoryRelevantAdjustments(options = {}) {
     String(importNumber || "").trim().toLowerCase();
   const batchNumbers = Array.isArray(importNumbers)
     ? new Set(importNumbers.map(value => String(value || "").trim().toLowerCase()).filter(Boolean)) : null;
-  const isPriceQuery = normalizedKeyword && isOriginalCostOnlySearchV218(normalizedKeyword);
+  const queryInfo = parseUnifiedProductSearchQueryV454(normalizedKeyword);
+  const isPriceQuery = queryInfo.numericOriginalCost !== null;
   const searchIndexV454 = normalizedKeyword ? getUnifiedProductSearchIndexV454() : null;
   const batchProductKey = (number, id) =>
     JSON.stringify([String(number || "").trim().toLowerCase(), canonicalizeProductIdV449(id)]);
@@ -11737,15 +11785,19 @@ function getHistoryRelevantAdjustments(options = {}) {
         .toLowerCase() === normalizedExactProduct;
     }
 
-    if (matchingPrices) return matchingPrices.has(batchProductKey(adjustment.importNumber,adjustment.productId));
+    if (matchingPrices) {
+      return matchingPrices.has(batchProductKey(adjustment.importNumber,adjustment.productId)) ||
+        (Boolean(queryInfo.modelSuffix) && historyProductMatchesKeyword(
+          {...adjustment, unitPrice:undefined}, normalizedKeyword, searchIndexV454
+        ));
+    }
     if (normalizedKeyword) {
       const productMatch = historyProductMatchesKeyword(
         adjustment,
         normalizedKeyword,
         searchIndexV454
       );
-      const importMatch = !isOriginalCostOnlySearchV218(normalizedKeyword) &&
-        !parseUnifiedProductSearchQueryV454(normalizedKeyword).strictPrefix &&
+      const importMatch = !queryInfo.strictPrefix && !queryInfo.hasModelWord &&
         sequentialSearchMatches(adjustment.importNumber, normalizedKeyword);
       return productMatch || importMatch;
     }
@@ -12396,7 +12448,8 @@ function resolveHistoryBatchQueryV529(keyword, exactProduct = "") {
   if (currency) return {batches:batches.filter(batch =>
     normalize(batch.currency) === upper || (!normalize(batch.currency) && normalize(batch.importNumber).startsWith(upper)))
   };
-  if (isOriginalCostOnlySearchV218(query) || parseUnifiedProductSearchQueryV454(query).strictPrefix) return null;
+  const queryInfo = parseUnifiedProductSearchQueryV454(query);
+  if (queryInfo.numericOriginalCost !== null || queryInfo.strictPrefix || queryInfo.hasModelWord) return null;
   const exact = batches.filter(batch => normalize(batch.importNumber) === upper);
   if (exact.length) return {batches:exact};
   const shipment = batches.filter(batch =>
@@ -12753,7 +12806,9 @@ function renderCompactProductHistoryByRange(
 function renderHistorySalesSourceLookupV149(keyword, range, output) {
   if (getHistoryTypeV508() === "imports") return false;
   const sourceKeyword = String(keyword || "").trim();
-  if (!sourceKeyword || parseUnifiedProductSearchQueryV454(sourceKeyword).strictPrefix) return false;
+  const query = parseUnifiedProductSearchQueryV454(sourceKeyword);
+  if (!sourceKeyword || query.strictPrefix || query.hasModelWord ||
+      (query.hasChinese && query.combinedWords.some(word => word.prefix))) return false;
   const allSourceLots = getHistoryNetSoldLots({ source: sourceKeyword });
   if (!allSourceLots.length) return false;
   const sourceName = getHistorySalesSourceV149(allSourceLots[0]?.adjustment) || sourceKeyword;
@@ -15422,6 +15477,7 @@ function renderBatchList() {
   const listElement = document.getElementById("batchList");
   const keyword = String(searchInput?.value || "").trim().toLowerCase();
   const searchIndexV454 = keyword ? getUnifiedProductSearchIndexV454() : null;
+  const queryInfoV454 = parseUnifiedProductSearchQueryV454(keyword);
   const recentStartDateV345 = String(document.getElementById("recentBatchStartDateV345")?.value || "").trim();
   const recentEndDateV345 = String(document.getElementById("recentBatchEndDateV345")?.value || "").trim();
 
@@ -15474,15 +15530,8 @@ function renderBatchList() {
 
     const items = getBatchItemsForDisplay(batch);
 
-    const originalCostMatchV216 =
-      items.some(item => originalCostMatchesBatchItemV216(item, keyword));
-
-    if (isOriginalCostOnlySearchV218(keyword)) {
-      return originalCostMatchV216;
-    }
-
-    const strictPrefixQueryV454 = parseUnifiedProductSearchQueryV454(keyword).strictPrefix;
-    const numberOrTransportMatch = !strictPrefixQueryV454 && (
+    const numberOrTransportMatch = queryInfoV454.numericOriginalCost === null &&
+      !queryInfoV454.strictPrefix && !queryInfoV454.hasModelWord && (
       sequentialSearchMatches(batch.importNumber, keyword) ||
       shipmentLocalNumberMatchesV235(batch.trackingNumber, keyword) ||
       shipmentLocalNumberMatchesV235(batch.overseasTrackingNumber, keyword)
