@@ -7726,6 +7726,15 @@ button.history-species-toggle-v470{
 .import-budget-entry-v545 { overflow-wrap: anywhere; }
 .import-budget-entry-v545 small { display: block; }
 .import-budget-entry-v545 input { text-align: center; padding-inline: 4px; }
+.import-budget-entry-v545 input[data-budget-quantity] { appearance: textfield; -moz-appearance: textfield; }
+.import-budget-entry-v545 input[data-budget-quantity]::-webkit-inner-spin-button,
+.import-budget-entry-v545 input[data-budget-quantity]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.import-budget-entry-v545 .import-budget-name-copy-v548 {
+  min-height: 0; max-width: 100%; padding: 3px 0; border: 0; background: transparent;
+  color: inherit; font: inherit; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.import-budget-name-copy-v548[data-copy-feedback="ok"] { color: #174d35; }
+.import-budget-name-copy-v548[data-copy-feedback="failed"] { color: #a5362d; }
 .import-budget-entry-v545 .import-budget-mobile-v545 { display: none; }
 .import-budget-entry-v545 button { padding-inline: 6px; }
 .import-budget-choices-v545, .import-budget-saved-v545 { display: grid; gap: 6px; margin-top: 6px; }

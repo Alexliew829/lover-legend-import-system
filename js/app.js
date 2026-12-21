@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.7 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.8 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.7 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.8 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16136,6 +16136,7 @@ function setupImportBudgetV545() {
   let draft = empty(), original = null, store = null, dirty = false, composing = false;
   let busy = false, refreshing = false, allowWrites = false, changeEpoch = 0, pollTimer;
   let saveAttempt = null, newDraftId = null;
+  const copyTimers = new WeakMap();
   let quotes = new Map();
   const label = id => "预估单 " + String(id).padStart(2, "0");
   const money = cents => cents === null ? "—" : formatMoney(cents / 100, "RM ");
@@ -16171,7 +16172,9 @@ function setupImportBudgetV545() {
       const source = [row.importNumber, row.date].filter(Boolean).join(" · ");
       const pot = row.unitCents === null ? "" : `<small>${row.hasPot ? "含盆" : "不含盆"} · 不含本地运费</small>`;
       return `<div class="import-budget-entry-v545 import-budget-grid-v545">
-        <div class="import-budget-product-v545"><strong>${escapeHTML(row.name)}</strong><small>${escapeHTML([row.id, source].filter(Boolean).join(" · "))}</small></div>
+        <div class="import-budget-product-v545">
+          <button type="button" class="import-budget-name-copy-v548" data-budget-action="copy-name" data-key="${i}"
+            title="点击复制产品名称" aria-label="复制产品名称：${escapeHTML(row.name)}"><span aria-live="polite">${escapeHTML(row.name)}</span></button><small>${escapeHTML([row.id, source].filter(Boolean).join(" · "))}</small></div>
         <div><small class="import-budget-mobile-v545">每棵成本</small><strong>${row.unitCents === null ? "缺少成本" : money(row.unitCents)}</strong>${pot}</div>
         <div><small class="import-budget-mobile-v545">数量</small><input type="number" min="1" step="1" inputmode="numeric" aria-label="${escapeHTML(row.name)} 数量" data-budget-quantity="${i}" value="${row.quantity ?? ""}"></div>
         <div><small class="import-budget-mobile-v545">小计</small><strong data-budget-subtotal="${i}">${money(getImportBudgetLineTotalV545(row))}</strong></div>
@@ -16297,7 +16300,23 @@ function setupImportBudgetV545() {
     if (!button || busy) return;
     const {budgetAction:action, key} = button.dataset;
     const id = Number(key);
-    if (action === "add") {
+    if (action === "copy-name") {
+      const name = draft.rows[id]?.name;
+      const feedback = button.querySelector("span");
+      if (!name || !feedback || button.dataset.copyPending) return;
+      button.dataset.copyPending = "1";
+      window.clearTimeout(copyTimers.get(button));
+      try {
+        const copied = await copyHistoryText(name, null);
+        feedback.textContent = copied ? "已复制" : "复制失败";
+        button.dataset.copyFeedback = copied ? "ok" : "failed";
+        copyTimers.set(button,window.setTimeout(() => {
+          feedback.textContent = name;
+          delete button.dataset.copyFeedback;
+          copyTimers.delete(button);
+        },1200));
+      } finally { delete button.dataset.copyPending; }
+    } else if (action === "add") {
       const quote = quotes.get(key);
       const count = draft.rows.length;
       if (!addImportBudgetQuoteV545(draft, quote)) return;

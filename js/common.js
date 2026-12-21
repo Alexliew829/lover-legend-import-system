@@ -1,4 +1,4 @@
-const APP_VERSION = "54.7";
+const APP_VERSION = "54.8";
 
 function formatMoney(value, prefix = "") {
   const number = Number(value) || 0;
