@@ -2305,6 +2305,10 @@ function setupNavigation() {
       }
 
       if (target !== current) {
+        if (current === "supplierPage") {
+          const budgetPanel = document.getElementById("importBudgetV545");
+          if (budgetPanel) budgetPanel.open = false;
+        }
         closeMonthlyInventoryHistoryV468();
         closeHistorySpeciesProfitV470();
       }
@@ -2715,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.5 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.7 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2841,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.5 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.7 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16084,6 +16088,43 @@ function readImportBudgetStoreV545() {
   return state;
 }
 
+function newImportBudgetIdV547() {
+  return "budget-" + window.crypto.randomUUID();
+}
+
+// Leave the old local backup in place. Stable IDs let failed or interrupted migrations resume.
+async function migrateLocalImportBudgetsV547() {
+  const locks = window.navigator?.locks;
+  return locks ? locks.request("import-budget-migration-v547", migrateLocalImportBudgetRowsV547)
+    : migrateLocalImportBudgetRowsV547();
+}
+
+async function migrateLocalImportBudgetRowsV547() {
+  const legacy = readImportBudgetStoreV545().estimates;
+  if (!legacy.length) return false;
+  const migrationKey = "importSystemBudgetMigrationV547";
+  let state = JSON.parse(localStorage.getItem(migrationKey) || "null");
+  if (!state) {
+    state = {device:window.crypto.randomUUID(),completed:[]};
+    localStorage.setItem(migrationKey,JSON.stringify(state));
+    // Prefer the ID actually stored if another tab initialized it at the same time.
+    state = JSON.parse(localStorage.getItem(migrationKey));
+  }
+  const completed = new Set(state.completed);
+  let moved = false;
+  for (const estimate of legacy) {
+    if (completed.has(estimate.id)) continue;
+    const id = "legacy-" + state.device + "-" + estimate.id;
+    const result = await callImportBudgetCloudV547("migrate", {id,operationId:newImportBudgetIdV547(),expectedRevision:0,estimate});
+    if (!result.migrated) throw new Error("旧预估单尚未收到云端确认。");
+    completed.add(estimate.id);
+    state.completed = [...completed];
+    localStorage.setItem(migrationKey,JSON.stringify(state));
+    moved = true;
+  }
+  return moved;
+}
+
 function setupImportBudgetV545() {
   const panel = document.getElementById("importBudgetV545");
   if (!panel || panel.dataset.budgetReady) return;
@@ -16093,6 +16134,8 @@ function setupImportBudgetV545() {
   const save = panel.querySelector('[data-budget-action="save"]');
   const empty = () => ({id:null, currency:"", rows:[]});
   let draft = empty(), original = null, store = null, dirty = false, composing = false;
+  let busy = false, refreshing = false, allowWrites = false, changeEpoch = 0, pollTimer;
+  let saveAttempt = null, newDraftId = null;
   let quotes = new Map();
   const label = id => "预估单 " + String(id).padStart(2, "0");
   const money = cents => cents === null ? "—" : formatMoney(cents / 100, "RM ");
@@ -16105,21 +16148,23 @@ function setupImportBudgetV545() {
     node("total").textContent = money(total);
     node("totalLabel").textContent = draft.rows.some(row => row.unitCents === null)
       ? "预计总额 · 有产品缺少成本" : "预计总额";
-    save.disabled = total === null || !store;
+    save.disabled = total === null || !allowWrites || busy;
   };
   function renderSaved() {
     const output = node("saved");
-    if (!store) { output.textContent = "无法读取此浏览器的预估单。"; return; }
-    output.innerHTML = store.estimates.slice().reverse().map(estimate => {
-      const {id, currency, rows} = estimate;
+    if (!store) { output.textContent = "尚未取得云端预估单。"; return; }
+    output.innerHTML = store.slice().sort((a,b) => b.number-a.number).map(estimate => {
+      const {id, number, currency, rows} = estimate;
+      const key = escapeHTML(id);
+      const disabled = !allowWrites || busy ? "disabled" : "";
       return `<div class="import-budget-saved-v545">
-        <button type="button" class="secondary-btn" data-budget-action="load" data-key="${id}">${label(id)} · ${currency} · ${rows.length} 种 · ${money(getImportBudgetTotalV545(estimate))}</button>
-        <button type="button" class="secondary-btn import-budget-danger-v545" data-budget-action="delete" data-key="${id}" aria-label="删除${label(id)}">删除</button>
+        <button type="button" class="secondary-btn" data-budget-action="load" data-key="${key}" ${busy ? "disabled" : ""}>${label(number)} · ${escapeHTML(currency)} · ${rows.length} 种 · ${money(getImportBudgetTotalV545(estimate))}</button>
+        <button type="button" class="secondary-btn import-budget-danger-v545" data-budget-action="delete" data-key="${key}" ${disabled} aria-label="删除${label(number)}">删除</button>
       </div>`;
     }).join("") || '<small>暂无保存记录</small>';
   }
   function renderDraft() {
-    node("title").textContent = draft.id === null ? "新预估单" : label(draft.id);
+    node("title").textContent = draft.id === null ? "新预估单" : label(draft.number);
     node("currency").textContent = draft.currency ? "币种 " + draft.currency : "币种待选";
     node("columns").hidden = !draft.rows.length;
     node("rows").innerHTML = draft.rows.map((row, i) => {
@@ -16160,38 +16205,82 @@ function setupImportBudgetV545() {
     output.innerHTML = buttons.join("") || `<small>${otherCurrency ? "本单只可加入 " + draft.currency + " 产品；其他币种请另开预估单。"
       : missingCurrency ? "找到产品，但没有可核对的最近进口币种。" : "找不到符合的产品。"}</small>`;
   }
-  const reload = () => {
-    try { store = readImportBudgetStoreV545(); }
-    catch (_) { store = null; }
+  const cloudState = text => { node("cloud").textContent = text; };
+  const setBusy = value => {
+    busy = value;
+    panel.querySelectorAll("[data-budget-quantity], [data-budget-action='new']").forEach(button => {
+      button.disabled = value;
+    });
     renderSaved();
     renderTotals();
   };
-  const write = state => {
-    localStorage.setItem(IMPORT_BUDGET_STORAGE_V545, JSON.stringify(state));
-    store = state;
-  };
+  async function reload(showProgress = false) {
+    if (refreshing || busy || !panel.open || document.hidden) return;
+    refreshing = true;
+    const epoch = changeEpoch;
+    if (showProgress) cloudState("正在读取云端…");
+    try {
+      const response = await callImportBudgetCloudV547("list");
+      if (epoch !== changeEpoch) return;
+      store = response.estimates;
+      allowWrites = true;
+      renderSaved();
+      renderTotals();
+      cloudState("跨设备同步");
+      try {
+        const moved = await migrateLocalImportBudgetsV547();
+        if (moved && epoch === changeEpoch) {
+          const refreshed = await callImportBudgetCloudV547("list");
+          if (epoch !== changeEpoch) return;
+          store = refreshed.estimates;
+          renderSaved();
+          status("此浏览器原有的预估单已同步。");
+        }
+      } catch (error) {
+        if (epoch === changeEpoch) {
+          cloudState("旧单尚未完全同步");
+          status(String(error?.message || "旧预估单同步失败，本机资料已保留。"),true);
+        }
+      }
+    } catch (error) {
+      if (epoch === changeEpoch) {
+        allowWrites = false;
+        cloudState("尚未连接云端");
+        if (showProgress || !store) status(String(error?.message || "读取云端预估单失败。"),true);
+      }
+    } finally {
+      refreshing = false;
+      renderSaved();
+      renderTotals();
+    }
+  }
   const mayLeave = () => !dirty || window.confirm("当前预估单尚未保存，确定离开？");
   const setDraft = estimate => {
     original = estimate;
     draft = estimate ? {...estimate, rows:estimate.rows.map(row => ({...row}))} : empty();
+    saveAttempt = null;
+    newDraftId = null;
     dirty = false;
     search.value = "";
     renderDraft();
     renderChoices();
   };
   panel.addEventListener("toggle", () => {
+    window.clearInterval(pollTimer);
     if (!panel.open) return;
-    reload();
+    void reload(true);
+    pollTimer = window.setInterval(() => void reload(),10000);
     renderChoices();
   });
-  window.addEventListener("storage", event => {
-    if (panel.open && (event.key === IMPORT_BUDGET_STORAGE_V545 || event.key === null)) reload();
+  window.addEventListener("online", () => void reload(true));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void reload();
   });
   search.addEventListener("compositionstart", () => { composing = true; });
   search.addEventListener("compositionend", () => { composing = false; renderChoices(); });
   search.addEventListener("input", () => { if (!composing) renderChoices(); });
   panel.addEventListener("input", event => {
-    if (event.target.dataset.budgetQuantity === undefined) return;
+    if (busy || event.target.dataset.budgetQuantity === undefined) return;
     const i = Number(event.target.dataset.budgetQuantity);
     const row = draft.rows[i];
     if (!row) return;
@@ -16203,9 +16292,9 @@ function setupImportBudgetV545() {
     status("");
     renderTotals();
   });
-  panel.addEventListener("click", event => {
+  panel.addEventListener("click", async event => {
     const button = event.target.closest("[data-budget-action]");
-    if (!button) return;
+    if (!button || busy) return;
     const {budgetAction:action, key} = button.dataset;
     const id = Number(key);
     if (action === "add") {
@@ -16234,47 +16323,60 @@ function setupImportBudgetV545() {
       search.focus();
     } else if (action === "load") {
       if (!mayLeave()) return;
-      reload();
-      const estimate = store?.estimates.find(item => item.id === id);
-      if (!estimate) { status("这张预估单已不存在或无法读取。", true); return; }
+      const estimate = store?.find(item => item.id === key);
+      if (!estimate) { status("这张预估单已不存在。",true); return; }
       setDraft(estimate);
-      status("已打开 " + label(id));
+      status("已打开 " + label(estimate.number));
     } else if (action === "save") {
-      if (getImportBudgetTotalV545(draft) === null) return;
+      if (!allowWrites || getImportBudgetTotalV545(draft) === null) return;
+      setBusy(true);
+      changeEpoch++;
+      status("保存中…");
       try {
-        const current = readImportBudgetStoreV545();
-        const i = current.estimates.findIndex(item => item.id === draft.id);
-        if (draft.id !== null && (i < 0 || JSON.stringify(current.estimates[i]) !== JSON.stringify(original))) {
-          status("这张预估单已被其他分页修改或删除，请重新打开后再编辑。", true);
-          reload();
+        const estimate = {currency:draft.currency,rows:draft.rows};
+        const signature = JSON.stringify(estimate);
+        if (saveAttempt?.signature !== signature) {
+          saveAttempt = {signature,operationId:newImportBudgetIdV547()};
+        }
+        const result = await callImportBudgetCloudV547("save", {
+          id:draft.id || (newDraftId ||= newImportBudgetIdV547()),
+          expectedRevision:original?.revision || 0,operationId:saveAttempt.operationId,estimate
+        });
+        if (result.conflict) {
+          status("这张预估单已在其他设备变更。当前填写内容未覆盖云端，请打开最新预估单核对。",true);
           return;
         }
-        const estimate = {...draft, id:draft.id ?? current.nextId, rows:draft.rows.map(row => ({...row}))};
-        if (i < 0) { current.estimates.push(estimate); current.nextId++; }
-        else current.estimates[i] = estimate;
-        write(current);
-        setDraft(estimate);
-        renderSaved();
-        status("已保存 " + label(estimate.id));
-      } catch (_) { status("保存失败：无法写入此浏览器。", true); }
+        const saved = result.estimate;
+        store = [...(store || []).filter(item => item.id !== saved.id),saved];
+        setDraft(saved);
+        status("已保存 " + label(saved.number));
+      } catch (error) {
+        status("保存未确认，填写内容已保留。"+String(error?.message || ""),true);
+      } finally {
+        setBusy(false);
+        void reload();
+      }
     } else if (action === "delete") {
-      if (!window.confirm("确定删除" + label(id) + "？")) return;
+      const shown = store?.find(item => item.id === key);
+      if (!allowWrites || !shown || !window.confirm("确定删除" + label(shown.number) + "？该操作会同步到其他设备。")) return;
+      setBusy(true);
+      changeEpoch++;
+      status("删除中…");
       try {
-        const current = readImportBudgetStoreV545();
-        const shown = store?.estimates.find(item => item.id === id);
-        const found = current.estimates.find(item => item.id === id);
-        if (!found || JSON.stringify(found) !== JSON.stringify(shown)) {
-          reload();
-          status("这张预估单已变更，请核对后再删除。", true);
-          return;
-        }
-        current.estimates = current.estimates.filter(item => item.id !== id);
-        write(current);
-        if (draft.id === id) setDraft(null);
-        renderSaved();
+        const result = await callImportBudgetCloudV547("delete",{
+          id:key,expectedRevision:shown.revision,operationId:newImportBudgetIdV547()
+        });
+        if (result.conflict) { status("这张预估单已变更，请核对后再删除。",true); return; }
+        store = store.filter(item => item.id !== key);
+        if (draft.id === key) setDraft(null);
         search.focus();
-        status("已删除 " + label(id));
-      } catch (_) { status("删除失败：无法更新此浏览器的预估单。", true); }
+        status("已删除 " + label(shown.number));
+      } catch (error) {
+        status("删除未确认，请核对云端记录。"+String(error?.message || ""),true);
+      } finally {
+        setBusy(false);
+        void reload();
+      }
     }
   });
   renderDraft();

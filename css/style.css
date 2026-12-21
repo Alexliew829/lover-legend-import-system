@@ -7701,6 +7701,11 @@ button.history-species-toggle-v470{
   padding: 14px 16px; min-height: 44px; list-style: none; cursor: pointer;
 }
 .import-budget-v545 > summary::-webkit-details-marker { display: none; }
+.import-budget-v545 > summary > h3 {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+}
+.import-budget-v545 > summary .import-budget-hint-v545 { font-weight: 400; }
+.import-budget-description-v546 { margin: 0; }
 .import-budget-v545 [data-budget-close],
 .import-budget-v545[open] [data-budget-open] { display: none; }
 .import-budget-v545[open] [data-budget-close] { display: inline; }
