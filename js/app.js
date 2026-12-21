@@ -187,6 +187,7 @@ function initializeImportApplication() {
   warmMonthlyInventoryHistoryV468();
   setupSettings();
   setupInventoryMasterV299();
+  setupImportBudgetV545();
   const requestedPageV210 = String(new URLSearchParams(window.location.search).get("page") || "").trim().toLowerCase();
   const deepLinkPageMapV210 = {
     home: "dashboardPage",
@@ -2714,7 +2715,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.4 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.5 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2840,7 +2841,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.4 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.5 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -16023,6 +16024,260 @@ function getImportCostComparisonV483(product, lookup = null, includeProductStats
   const latest = toCost(newest);
   if (latest && includeProductStats) Object.assign(latest, getProductImportStatsV537(candidates, newest));
   return { latest, previous: toCost(previous) };
+}
+
+// Estimates use their own browser storage and never write to inventory or import collections.
+const IMPORT_BUDGET_STORAGE_V545 = "importSystemBudgetDraftsV545";
+
+function getImportBudgetQuoteV545(product, lookup) {
+  const id = canonicalizeProductIdV449(product.id, lookup.aliases);
+  const name = String(product.name || "").trim();
+  const batch = getImportCostComparisonV483(product, lookup).latest;
+  const currency = /^[A-Z]{3}$/.test(batch?.currency || "") ? batch.currency : "";
+  const batchPot = batch ? getLatestBatchPotFeeV509(batch, id) : 0;
+  const unitCents = batch?.unitCost > 0 ? Math.round((batch.unitCost + batchPot) * 100) : null;
+  return {id, name, currency, unitCents: Number.isSafeInteger(unitCents) && unitCents > 0 ? unitCents : null,
+    hasPot: Math.round(batchPot * 100) > 0, importNumber: batch?.number || "", date: batch?.displayDate || ""};
+}
+
+function getImportBudgetLineTotalV545(row) {
+  if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 ||
+      !Number.isSafeInteger(row.unitCents) || row.unitCents < 1) return null;
+  const cents = row.quantity * row.unitCents;
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function getImportBudgetTotalV545(draft) {
+  if (!/^[A-Z]{3}$/.test(draft.currency) || !draft.rows.length) return null;
+  let total = 0;
+  for (const row of draft.rows) {
+    const cents = getImportBudgetLineTotalV545(row);
+    if (row.currency !== draft.currency || cents === null) return null;
+    total += cents;
+    if (!Number.isSafeInteger(total)) return null;
+  }
+  return total;
+}
+
+function addImportBudgetQuoteV545(draft, quote) {
+  if (!quote?.id || !/^[A-Z]{3}$/.test(quote.currency) ||
+      (draft.currency && draft.currency !== quote.currency)) return false;
+  if (!draft.rows.some(row => row.id === quote.id)) {
+    draft.rows.push({...quote, quantity:1});
+    draft.currency = quote.currency;
+  }
+  return true;
+}
+
+function readImportBudgetStoreV545() {
+  const state = JSON.parse(localStorage.getItem(IMPORT_BUDGET_STORAGE_V545) ?? '{"nextId":1,"estimates":[]}');
+  const seen = new Set();
+  if (!Number.isSafeInteger(state?.nextId) || state.nextId < 1 || !Array.isArray(state.estimates) ||
+      state.estimates.some(estimate => {
+        if (!estimate || !Number.isSafeInteger(estimate.id) || estimate.id < 1 ||
+            estimate.id >= state.nextId || seen.has(estimate.id) || !Array.isArray(estimate.rows) ||
+            estimate.rows.some(row => !row || typeof row.id !== "string" || typeof row.name !== "string") ||
+            getImportBudgetTotalV545(estimate) === null) return true;
+        seen.add(estimate.id);
+        return false;
+      })) throw new Error("预估单资料无法读取。");
+  return state;
+}
+
+function setupImportBudgetV545() {
+  const panel = document.getElementById("importBudgetV545");
+  if (!panel || panel.dataset.budgetReady) return;
+  panel.dataset.budgetReady = "1";
+  const node = key => panel.querySelector('[data-budget="' + key + '"]');
+  const search = node("search");
+  const save = panel.querySelector('[data-budget-action="save"]');
+  const empty = () => ({id:null, currency:"", rows:[]});
+  let draft = empty(), original = null, store = null, dirty = false, composing = false;
+  let quotes = new Map();
+  const label = id => "预估单 " + String(id).padStart(2, "0");
+  const money = cents => cents === null ? "—" : formatMoney(cents / 100, "RM ");
+  const status = (message, error = false) => {
+    node("status").textContent = message;
+    node("status").dataset.error = error ? "1" : "0";
+  };
+  const renderTotals = () => {
+    const total = getImportBudgetTotalV545(draft);
+    node("total").textContent = money(total);
+    node("totalLabel").textContent = draft.rows.some(row => row.unitCents === null)
+      ? "预计总额 · 有产品缺少成本" : "预计总额";
+    save.disabled = total === null || !store;
+  };
+  function renderSaved() {
+    const output = node("saved");
+    if (!store) { output.textContent = "无法读取此浏览器的预估单。"; return; }
+    output.innerHTML = store.estimates.slice().reverse().map(estimate => {
+      const {id, currency, rows} = estimate;
+      return `<div class="import-budget-saved-v545">
+        <button type="button" class="secondary-btn" data-budget-action="load" data-key="${id}">${label(id)} · ${currency} · ${rows.length} 种 · ${money(getImportBudgetTotalV545(estimate))}</button>
+        <button type="button" class="secondary-btn import-budget-danger-v545" data-budget-action="delete" data-key="${id}" aria-label="删除${label(id)}">删除</button>
+      </div>`;
+    }).join("") || '<small>暂无保存记录</small>';
+  }
+  function renderDraft() {
+    node("title").textContent = draft.id === null ? "新预估单" : label(draft.id);
+    node("currency").textContent = draft.currency ? "币种 " + draft.currency : "币种待选";
+    node("columns").hidden = !draft.rows.length;
+    node("rows").innerHTML = draft.rows.map((row, i) => {
+      const source = [row.importNumber, row.date].filter(Boolean).join(" · ");
+      const pot = row.unitCents === null ? "" : `<small>${row.hasPot ? "含盆" : "不含盆"} · 不含本地运费</small>`;
+      return `<div class="import-budget-entry-v545 import-budget-grid-v545">
+        <div class="import-budget-product-v545"><strong>${escapeHTML(row.name)}</strong><small>${escapeHTML([row.id, source].filter(Boolean).join(" · "))}</small></div>
+        <div><small class="import-budget-mobile-v545">每棵成本</small><strong>${row.unitCents === null ? "缺少成本" : money(row.unitCents)}</strong>${pot}</div>
+        <div><small class="import-budget-mobile-v545">数量</small><input type="number" min="1" step="1" inputmode="numeric" aria-label="${escapeHTML(row.name)} 数量" data-budget-quantity="${i}" value="${row.quantity ?? ""}"></div>
+        <div><small class="import-budget-mobile-v545">小计</small><strong data-budget-subtotal="${i}">${money(getImportBudgetLineTotalV545(row))}</strong></div>
+        <button type="button" class="secondary-btn import-budget-danger-v545" data-budget-action="remove" data-key="${i}" aria-label="移除 ${escapeHTML(row.name)}">移除</button>
+      </div>`;
+    }).join("");
+    renderTotals();
+  }
+  function renderChoices() {
+    const output = node("choices");
+    const keyword = search.value.trim();
+    quotes = new Map();
+    output.textContent = "";
+    if (!keyword) return;
+    const index = getUnifiedProductSearchIndexV454();
+    const lookup = buildImportCostLookupV499();
+    const buttons = [];
+    let otherCurrency = false, missingCurrency = false;
+    for (const product of index.products) {
+      if (!unifiedProductSearchMatchesV454(product, keyword, {index})) continue;
+      const quote = getImportBudgetQuoteV545(product, lookup);
+      if (!quote.id || quotes.has(quote.id)) continue;
+      if (!quote.currency) { missingCurrency = true; continue; }
+      if (draft.currency && quote.currency !== draft.currency) { otherCurrency = true; continue; }
+      quotes.set(quote.id, quote);
+      buttons.push(`<button type="button" class="secondary-btn" data-budget-action="add" data-key="${escapeHTML(quote.id)}">
+        ${escapeHTML(quote.id + " · " + quote.name + " · " + quote.currency)} · ${quote.unitCents === null ? "缺少成本" : money(quote.unitCents)}
+      </button>`);
+      if (buttons.length === 12) break;
+    }
+    output.innerHTML = buttons.join("") || `<small>${otherCurrency ? "本单只可加入 " + draft.currency + " 产品；其他币种请另开预估单。"
+      : missingCurrency ? "找到产品，但没有可核对的最近进口币种。" : "找不到符合的产品。"}</small>`;
+  }
+  const reload = () => {
+    try { store = readImportBudgetStoreV545(); }
+    catch (_) { store = null; }
+    renderSaved();
+    renderTotals();
+  };
+  const write = state => {
+    localStorage.setItem(IMPORT_BUDGET_STORAGE_V545, JSON.stringify(state));
+    store = state;
+  };
+  const mayLeave = () => !dirty || window.confirm("当前预估单尚未保存，确定离开？");
+  const setDraft = estimate => {
+    original = estimate;
+    draft = estimate ? {...estimate, rows:estimate.rows.map(row => ({...row}))} : empty();
+    dirty = false;
+    search.value = "";
+    renderDraft();
+    renderChoices();
+  };
+  panel.addEventListener("toggle", () => {
+    if (!panel.open) return;
+    reload();
+    renderChoices();
+  });
+  window.addEventListener("storage", event => {
+    if (panel.open && (event.key === IMPORT_BUDGET_STORAGE_V545 || event.key === null)) reload();
+  });
+  search.addEventListener("compositionstart", () => { composing = true; });
+  search.addEventListener("compositionend", () => { composing = false; renderChoices(); });
+  search.addEventListener("input", () => { if (!composing) renderChoices(); });
+  panel.addEventListener("input", event => {
+    if (event.target.dataset.budgetQuantity === undefined) return;
+    const i = Number(event.target.dataset.budgetQuantity);
+    const row = draft.rows[i];
+    if (!row) return;
+    const qty = event.target.valueAsNumber;
+    row.quantity = Number.isSafeInteger(qty) && qty > 0 ? qty : null;
+    event.target.toggleAttribute("aria-invalid", row.quantity === null);
+    dirty = true;
+    panel.querySelector('[data-budget-subtotal="' + i + '"]').textContent = money(getImportBudgetLineTotalV545(row));
+    status("");
+    renderTotals();
+  });
+  panel.addEventListener("click", event => {
+    const button = event.target.closest("[data-budget-action]");
+    if (!button) return;
+    const {budgetAction:action, key} = button.dataset;
+    const id = Number(key);
+    if (action === "add") {
+      const quote = quotes.get(key);
+      const count = draft.rows.length;
+      if (!addImportBudgetQuoteV545(draft, quote)) return;
+      dirty ||= count !== draft.rows.length;
+      search.value = "";
+      status("");
+      renderDraft();
+      renderChoices();
+      const i = draft.rows.findIndex(row => row.id === key);
+      panel.querySelector('[data-budget-quantity="' + i + '"]')?.focus();
+    } else if (action === "remove") {
+      if (!draft.rows[id]) return;
+      draft.rows.splice(id, 1);
+      dirty = true;
+      status("");
+      renderDraft();
+      renderChoices();
+      search.focus();
+    } else if (action === "new") {
+      if (!mayLeave()) return;
+      setDraft(null);
+      status("");
+      search.focus();
+    } else if (action === "load") {
+      if (!mayLeave()) return;
+      reload();
+      const estimate = store?.estimates.find(item => item.id === id);
+      if (!estimate) { status("这张预估单已不存在或无法读取。", true); return; }
+      setDraft(estimate);
+      status("已打开 " + label(id));
+    } else if (action === "save") {
+      if (getImportBudgetTotalV545(draft) === null) return;
+      try {
+        const current = readImportBudgetStoreV545();
+        const i = current.estimates.findIndex(item => item.id === draft.id);
+        if (draft.id !== null && (i < 0 || JSON.stringify(current.estimates[i]) !== JSON.stringify(original))) {
+          status("这张预估单已被其他分页修改或删除，请重新打开后再编辑。", true);
+          reload();
+          return;
+        }
+        const estimate = {...draft, id:draft.id ?? current.nextId, rows:draft.rows.map(row => ({...row}))};
+        if (i < 0) { current.estimates.push(estimate); current.nextId++; }
+        else current.estimates[i] = estimate;
+        write(current);
+        setDraft(estimate);
+        renderSaved();
+        status("已保存 " + label(estimate.id));
+      } catch (_) { status("保存失败：无法写入此浏览器。", true); }
+    } else if (action === "delete") {
+      if (!window.confirm("确定删除" + label(id) + "？")) return;
+      try {
+        const current = readImportBudgetStoreV545();
+        const shown = store?.estimates.find(item => item.id === id);
+        const found = current.estimates.find(item => item.id === id);
+        if (!found || JSON.stringify(found) !== JSON.stringify(shown)) {
+          reload();
+          status("这张预估单已变更，请核对后再删除。", true);
+          return;
+        }
+        current.estimates = current.estimates.filter(item => item.id !== id);
+        write(current);
+        if (draft.id === id) setDraft(null);
+        renderSaved();
+        search.focus();
+        status("已删除 " + label(id));
+      } catch (_) { status("删除失败：无法更新此浏览器的预估单。", true); }
+    }
+  });
+  renderDraft();
 }
 
 function renderImportCostContextV482(batchCost) {
