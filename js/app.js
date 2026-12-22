@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.8 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.9 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.8 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V54.9 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -17020,7 +17020,7 @@ function refreshInventorySummaryViewsV464(options = {}) {
   if (shouldRenderProductCards && typeof renderBatchProductStockResults === "function") {
     renderBatchProductStockResults();
   } else {
-    const preparedRows = getInventoryPreparedRowsV321();
+    const preparedRows = getInventoryPreparedRowsV321({ includeZeroStock: Boolean(keyword || selectedSort) });
     const rows = filterSortInventoryProductsV324(keyword, sortMode, preparedRows);
     updateBatchProductQuerySummaryV422(rows);
   }
@@ -17054,7 +17054,7 @@ function renderBatchProductStockResults() {
 
   if (status) status.textContent = "";
 
-  const preparedRowsV422 = getInventoryPreparedRowsV321();
+  const preparedRowsV422 = getInventoryPreparedRowsV321({ includeZeroStock: Boolean(keyword || selectedSort) });
   const products = filterSortInventoryProductsV324(
     keyword,
     sortModeV421,
@@ -19495,7 +19495,7 @@ let inventoryPreparedRowsCacheV321 = {
   rawProducts: null, settings: null, imports: null, batches: null, sales: null,
   rows: []
 };
-function getInventoryPreparedRowsV321() {
+function getInventoryPreparedRowsV321({ includeZeroStock = false } = {}) {
   const rawProducts = typeof loadJSONReadOnlyV317 === "function"
     ? loadJSONReadOnlyV317("importSystemProducts", [])
     : loadJSON("importSystemProducts", []);
@@ -19504,9 +19504,12 @@ function getInventoryPreparedRowsV321() {
   const batches = getBatches();
   const salesAnalyticsV146 = getInventorySalesAnalyticsV146();
   const cache = inventoryPreparedRowsCacheV321;
-  if (cache.rawProducts === rawProducts && cache.settings === settings &&
-      cache.imports === imports && cache.batches === batches && cache.sales === salesAnalyticsV146 &&
-      Array.isArray(cache.rows)) return cache.rows;
+  const sameSnapshot = cache.rawProducts === rawProducts && cache.settings === settings &&
+    cache.imports === imports && cache.batches === batches && cache.sales === salesAnalyticsV146;
+  // Product Management can show zero stock. Keep its rows out of the default
+  // stock-only cache shared by the dashboard, inventory master and promotions.
+  const scope = includeZeroStock ? "rowsIncludingZeroStock" : "rows";
+  if (sameSnapshot && Array.isArray(cache[scope])) return cache[scope];
 
   const batchByImportNumber = new Map(
     batches.filter(batch => String(batch.importNumber || "").trim()).map(batch => [
@@ -19523,7 +19526,7 @@ function getInventoryPreparedRowsV321() {
   });
 
   const rows = getOperationalProductsV256()
-    .filter(product => (Number(product.stock) || 0) > 0)
+    .filter(product => includeZeroStock ? Number(product.stock) >= 0 : Number(product.stock) > 0)
     .map(product => {
       const productName = String(product.name || "").trim().toLowerCase();
       const byId = product.id ? (importsByProductIdV317.get(String(product.id).trim()) || []) : [];
@@ -19574,7 +19577,10 @@ function getInventoryPreparedRowsV321() {
         displayLastImport: getImportDisplayDate(latestRecord, latestBatch) || normalizeDateToDDMMYYYY(product.lastImport) || ""
       };
     });
-  inventoryPreparedRowsCacheV321 = { rawProducts, settings, imports, batches, sales:salesAnalyticsV146, rows };
+  inventoryPreparedRowsCacheV321 = {
+    ...(sameSnapshot ? cache : {}),
+    rawProducts, settings, imports, batches, sales:salesAnalyticsV146, [scope]:rows
+  };
   return rows;
 }
 
