@@ -7778,7 +7778,7 @@ button.history-species-toggle-v470{
 .product-stock-valuation-split > .product-stock-valuation-total {
   border-inline-start: 1px solid var(--border, #dce5df);
   padding-inline-start: 8px;
-  text-align: right;
+  text-align: left;
   color: #111827;
 }
 .product-stock-valuation-split > :first-child {
