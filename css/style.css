@@ -5221,7 +5221,8 @@ body.sales-inventory-operation-locked-v117 .bottom-nav,body.sales-inventory-oper
   font-weight: 700;
   white-space: nowrap;
 }
-.product-stock-metric-v256 > strong {
+.product-stock-metric-v256 > strong,
+.product-stock-valuation-split strong {
   max-width: 100%;
   font-size: 1.00rem !important;
   font-weight: 900 !important;
@@ -5275,14 +5276,14 @@ body.sales-inventory-operation-locked-v117 .bottom-nav,body.sales-inventory-oper
   .product-stock-name-v256 { font-size: clamp(.92rem, 4.2vw, 1.12rem) !important; letter-spacing: -.15px; }
   .product-stock-id-copy-v256 { max-width: 28%; padding: 5px 7px; font-size: clamp(.72rem, 3.2vw, .86rem); }
   .product-stock-metric-v256 { min-height: 60px !important; padding: 8px 9px !important; font-size: .82rem !important; }
-  .product-stock-metric-v256 > strong { font-size: clamp(.84rem, 3.6vw, .96rem) !important; }
+  .product-stock-metric-v256 > strong, .product-stock-valuation-split strong { font-size: clamp(.84rem, 3.6vw, .96rem) !important; }
   .product-stock-import-copy-v256 { font-size: clamp(.78rem, 3.4vw, .90rem); }
 }
 @media (max-width: 360px) {
   .product-stock-name-v256 { font-size: .88rem !important; }
   .product-stock-id-copy-v256 { font-size: .68rem; max-width: 27%; padding-inline: 5px; }
   .product-stock-metric-v256 { padding-inline: 7px !important; }
-  .product-stock-metric-v256 > strong { font-size: .80rem !important; }
+  .product-stock-metric-v256 > strong, .product-stock-valuation-split strong { font-size: .80rem !important; }
 }
 
 
@@ -7751,4 +7752,43 @@ button.history-species-toggle-v470{
   .import-budget-entry-v545 .import-budget-product-v545 { grid-column: 1/-1; }
   .import-budget-entry-v545 .import-budget-mobile-v545 { display: block; }
   .import-budget-entry-v545 button { padding-inline: 3px; }
+}
+
+/* Product Management: current stock and valuation share a single metric. */
+.product-stock-modify-grid-v376 .product-stock-valuation-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  width: 100%;
+  white-space: normal;
+}
+.product-stock-valuation-split > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.product-stock-valuation-split small {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.product-stock-valuation-split strong {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+.product-stock-valuation-split > .product-stock-valuation-total {
+  border-inline-start: 1px solid var(--border, #dce5df);
+  padding-inline-start: 8px;
+  text-align: right;
+  color: #111827;
+}
+.product-stock-valuation-split > :first-child {
+  padding-inline-end: 8px;
+}
+.product-stock-valuation-split > :first-child strong {
+  color: #b42318;
+}
+@media (max-width: 620px) {
+  .product-stock-modify-grid-v376 .product-stock-qty-btn {
+    grid-column: 1 / -1;
+  }
 }
