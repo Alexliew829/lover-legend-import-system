@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.1 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.2 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.1 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.2 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -3364,11 +3364,11 @@ function averageCostAuditMatchesV359(entry, keyword, startDate, endDate, searchI
       includeIndexedLogistics:false
     });
     if (queryInfoV454.strictPrefix || queryInfoV454.combinedWords.length || queryInfoV454.modelSuffix) {
-      if (!productMatchV454) return false;
+      if (!productMatchV454 && !historyRemarkMatchesV552(entry?.reason, q)) return false;
     } else {
       const haystack = [entry?.reason, entry?.beforeAverageCost, entry?.afterAverageCost, "平均成本手动修改"]
         .map(value => String(value ?? "")).join(" ");
-      if (!productMatchV454 && !unifiedSearchTextMatchesV454(
+      if (!productMatchV454 && !historyRemarkMatchesV552(entry?.reason, q) && !unifiedSearchTextMatchesV454(
         [normalizeUnifiedSearchFieldV454(haystack)],
         queryInfoV454
       )) return false;
@@ -10182,7 +10182,7 @@ function clearHistoryPageView() {
 
   if (output) {
     output.innerHTML =
-      '<div class="empty-state">输入进口编号、海外运输单号 / 本地单号、产品名称、地点、人员，或选择日期范围查看历史资料</div>';
+      '<div class="empty-state">输入进口编号、运输单号、产品名称、地点、人员或备注，或选择日期范围查看历史资料</div>';
   }
 
   showHistoryCopyToast("已清空本页");
@@ -11061,7 +11061,8 @@ function getDailyStockAdjustments(selectedDate, keyword = "") {
         })
     )
     .filter(adjustment =>
-      historyProductMatchesKeyword(adjustment, keyword, searchIndexV454)
+      historyProductMatchesKeyword(adjustment, keyword, searchIndexV454) ||
+      historyAdjustmentMatchesRemarkV552(adjustment, keyword)
     )
     .sort((a, b) =>
       String(a.createdAt || "").localeCompare(
@@ -11125,6 +11126,15 @@ function getUserVisibleAdjustmentNote(adjustment) {
   return "";
 }
 
+function historyRemarkMatchesV552(remark, keyword) {
+  const query = normalizeSequentialSearchText(keyword);
+  return Boolean(query && normalizeSequentialSearchText(remark).includes(query));
+}
+
+function historyAdjustmentMatchesRemarkV552(adjustment, keyword) {
+  return historyRemarkMatchesV552(getUserVisibleAdjustmentNote(adjustment), keyword);
+}
+
 function normalizeHistorySalesSourceV149(value) {
   return String(value || "")
     .trim()
@@ -11170,12 +11180,14 @@ function getHistorySalesSourceDisplayV149(adjustment) {
 }
 
 function buildHistoryAdjustmentNoteContentV149(adjustment) {
+  const note = getUserVisibleAdjustmentNote(adjustment);
   const source = getHistorySalesSourceV149(adjustment);
   if (getHistoryAdjustmentType(adjustment) === "sale" && source) {
     const display = getHistorySalesSourceDisplayV149(adjustment) || source;
-    return `<strong>备注：</strong><button type="button" class="history-copy-source-v149" data-history-source="${escapeHTML(source)}" title="点击复制地点或人员名称">${escapeHTML(display)}</button>`;
+    const extraNote = note && note !== display && note !== source ? ` · ${escapeHTML(note)}` : "";
+    return `<strong>备注：</strong><button type="button" class="history-copy-source-v149" data-history-source="${escapeHTML(source)}" title="点击复制地点或人员名称">${escapeHTML(display)}</button>${extraNote}`;
   }
-  return `<strong>备注：</strong>${escapeHTML(getUserVisibleAdjustmentNote(adjustment) || "—")}`;
+  return `<strong>备注：</strong>${escapeHTML(note || "—")}`;
 }
 
 // V13.7: History owns the date/time column. Remove duplicated date/time text
@@ -11559,9 +11571,9 @@ function buildDailyStockAdjustmentHtml(adjustments) {
 
   return adjustments.map(adjustment => {
     const delta = Math.trunc(Number(adjustment.delta) || 0);
-    const action = getHistoryAdjustmentLabel(adjustment);
+    const noteOnly = delta === 0 && String(adjustment.adjustmentType || "").toLowerCase() === "note";
+    const action = noteOnly ? "备注" : getHistoryAdjustmentLabel(adjustment);
     const deltaText = delta > 0 ? `+${delta}` : String(delta);
-    const note = getUserVisibleAdjustmentNote(adjustment);
 
     return `
       <article class="history-adjustment-card ${delta < 0 ? "out" : "in"}">
@@ -11581,14 +11593,14 @@ function buildDailyStockAdjustmentHtml(adjustments) {
           ${buildProductIdCopyButtonV166(adjustment.productId, "history-product-id-v166")}
           </span>
           <span class="product-history-adjustment-action">${escapeHTML(action)}</span>
-          <strong class="product-history-adjustment-quantity ${delta < 0 ? "is-negative-v170" : "is-positive-v170"}">${escapeHTML(deltaText)}</strong>
+          ${noteOnly ? "" : `<strong class="product-history-adjustment-quantity ${delta < 0 ? "is-negative-v170" : "is-positive-v170"}">${escapeHTML(deltaText)}</strong>`}
         </div>
 
         ${buildHistorySalesFinancialHtmlV134(adjustment)}
 
         <div class="history-adjustment-note">${buildHistoryAdjustmentNoteContentV149(adjustment)}</div>
 
-        ${buildHistoryAdjustmentMetaV173(adjustment)}
+        ${noteOnly ? "" : buildHistoryAdjustmentMetaV173(adjustment)}
       </article>
     `;
   }).join("");
@@ -11745,7 +11757,8 @@ function getHistoryRelevantAdjustments(options = {}) {
     exactProduct = "",
     productId = "",
     importNumber = "",
-    importNumbers = null
+    importNumbers = null,
+    batchRemarkKeyword = ""
   } = options;
 
   const normalizedKeyword = String(keyword || "").trim();
@@ -11775,7 +11788,7 @@ function getHistoryRelevantAdjustments(options = {}) {
     }
 
     const batchNumber = String(adjustment.importNumber || "").trim().toLowerCase();
-    if (batchNumbers) return batchNumbers.has(batchNumber);
+    if (batchNumbers) return batchNumbers.has(batchNumber) || historyAdjustmentMatchesRemarkV552(adjustment, batchRemarkKeyword);
     if (normalizedImportNumber) return batchNumber === normalizedImportNumber;
 
     if (normalizedProductId) {
@@ -11790,6 +11803,7 @@ function getHistoryRelevantAdjustments(options = {}) {
         .toLowerCase() === normalizedExactProduct;
     }
 
+    if (normalizedKeyword && historyAdjustmentMatchesRemarkV552(adjustment, normalizedKeyword)) return true;
     if (matchingPrices) {
       return matchingPrices.has(batchProductKey(adjustment.importNumber,adjustment.productId)) ||
         (Boolean(queryInfo.modelSuffix) && historyProductMatchesKeyword(
@@ -11817,7 +11831,7 @@ function getHistoryNetSoldLots(options = {}) {
   // correction outside the selected range from making a historical period wrong.
   // Keep non-sale negative repairs and ordinary positive stock changes out of
   // sales totals. Only a linked Sales restore can reverse a confirmed sale.
-  const { range = null, source = "", ...lookupOptions } = options;
+  const { range = null, source = "", sourceRemarkKeyword = "", ...lookupOptions } = options;
   const hasExplicitRestoreLink = adjustment =>
     (Array.isArray(adjustment?.salesLinks) ? adjustment.salesLinks : [])
       .some(link => String(link?.correctionAction || "").toLowerCase() === "restore");
@@ -11836,7 +11850,18 @@ function getHistoryNetSoldLots(options = {}) {
     ].map(value => String(value || "").trim()).filter(Boolean).join(" ");
     return /(?:补回|补还|恢复|还原|撤销|取消|冲销|回补|退回|纠正|更正).{0,12}(?:数量|库存|销售|卖出)?|(?:数量|库存|销售|卖出).{0,12}(?:补回|补还|恢复|还原|撤销|取消|冲销|回补|退回|纠正|更正)/i.test(description);
   };
-  const relevant = getHistoryRelevantAdjustments(lookupOptions)
+  const selected = getHistoryRelevantAdjustments(lookupOptions);
+  // A sale can match by remark even when its later reversal has different text.
+  // Reconcile against the full ledger before limiting lots to a remark search.
+  const remarkKeyword = lookupOptions.batchRemarkKeyword || (
+    !lookupOptions.exactProduct && !lookupOptions.productId &&
+    !lookupOptions.importNumber && !lookupOptions.importNumbers ? lookupOptions.keyword : ""
+  );
+  const matchesSaleRemark = remarkKeyword && selected.some(adjustment =>
+    getHistoryAdjustmentType(adjustment) === "sale" && historyAdjustmentMatchesRemarkV552(adjustment, remarkKeyword)
+  );
+  const selectedForRemarks = matchesSaleRemark ? new Set(selected) : null;
+  const relevant = (selectedForRemarks ? getAllHistoryStockAdjustments() : selected)
     .filter(adjustment => {
       const delta = Math.trunc(Number(adjustment?.delta) || 0);
       const type = getHistoryAdjustmentType(adjustment);
@@ -11971,7 +11996,9 @@ function getHistoryNetSoldLots(options = {}) {
       if (!range || range.error) return true;
       return isDateWithinHistoryRange(historyAdjustmentEventDateV134(lot.adjustment), range);
     })
-    .filter(lot => !source || historyAdjustmentMatchesSourceV149(lot.adjustment, source));
+    .filter(lot => !selectedForRemarks || selectedForRemarks.has(lot.adjustment))
+    .filter(lot => !source || historyAdjustmentMatchesSourceV149(lot.adjustment, source) ||
+      historyAdjustmentMatchesRemarkV552(lot.adjustment, sourceRemarkKeyword));
 }
 
 // V45.1: History financial/category summaries reuse one net-sold-lot result.
@@ -12472,14 +12499,15 @@ function getHistoryBatchQueryOptionsV529(batches, range) {
   return { range, importNumbers:batches.map(batch => String(batch.importNumber || "").trim()).filter(Boolean) };
 }
 
-function renderResolvedHistoryBatchesV529(batches, range, output, importComparison) {
+function renderResolvedHistoryBatchesV529(batches, range, output, importComparison, keyword) {
   const options = getHistoryBatchQueryOptionsV529(batches,range);
+  if (getHistoryTypeV508() !== "imports") options.batchRemarkKeyword = keyword;
   if (importComparison) importComparison.salesScope = options;
-  output.innerHTML = renderHistoryBatchResultsV527(batches,range,importComparison);
+  output.innerHTML = renderHistoryBatchResultsV527(batches,range,importComparison,options);
   if (getHistoryTypeV508() !== "imports") output.innerHTML += buildHistorySoldCostSummary(options);
 }
 
-function renderHistoryBatchResultsV527(batches, range, importComparison) {
+function renderHistoryBatchResultsV527(batches, range, importComparison, options) {
   const ordered = [...batches].sort(compareHistoryImportsV527);
   const importHtml = ordered.filter(batch => !range ||
     isDateWithinHistoryRange(getHistoryImportTransactionDate(batch),range)).map(batch => {
@@ -12488,7 +12516,7 @@ function renderHistoryBatchResultsV527(batches, range, importComparison) {
       return buildImportHistoryCard(batch,items,{showRelatedBatches:false});
     }).join("");
   if (getHistoryTypeV508() === "imports") return importHtml || '<div class="empty-state">没有符合的进口记录</div>';
-  const adjustments = getHistoryRelevantAdjustments(getHistoryBatchQueryOptionsV529(ordered,range)).sort(compareHistoryAdjustmentsV527);
+  const adjustments = getHistoryRelevantAdjustments(options || getHistoryBatchQueryOptionsV529(ordered,range)).sort(compareHistoryAdjustmentsV527);
   return (renderHistoryGroupV527("进口记录",importHtml)+
     renderHistoryGroupV527("卖出／库存异动",adjustments.length ? buildDailyStockAdjustmentHtml(adjustments) : "")) ||
     '<div class="empty-state">没有符合的历史资料</div>';
@@ -12709,9 +12737,12 @@ function renderCompactProductHistoryByRange(
     productMatches.get(batch).push(item);
   }
 
-  if (!imports.length && !adjustments.length) {
-    output.innerHTML = '<div class="empty-state">没有符合的历史资料</div>' +
-      buildHistorySoldCostSummary({range,keyword:normalizedKeyword,exactProduct,forceZero:true});
+  if (!imports.length && (!adjustments.length || !allMatchingEntries.length)) {
+    output.innerHTML = adjustments.length
+      ? renderHistoryTimelineV527(adjustments.map(row => buildHistoryAdjustmentEventV527(row)), true) +
+        buildHistorySoldCostSummary({range,keyword:normalizedKeyword,exactProduct})
+      : '<div class="empty-state">没有符合的历史资料</div>' +
+        buildHistorySoldCostSummary({range,keyword:normalizedKeyword,exactProduct,forceZero:true});
     return true;
   }
 
@@ -12818,10 +12849,17 @@ function renderHistorySalesSourceLookupV149(keyword, range, output) {
   if (!allSourceLots.length) return false;
   const sourceName = getHistorySalesSourceV149(allSourceLots[0]?.adjustment) || sourceKeyword;
   const sourceDisplay = getHistorySalesSourceDisplayV149(allSourceLots[0]?.adjustment) || sourceName;
-  const lots = range ? getHistoryNetSoldLots({ range, source: sourceKeyword }) : allSourceLots;
-  const adjustments = lots
-    .map(lot => ({ ...lot.adjustment, delta: -Math.max(0, Number(lot.remainingQuantity) || 0) }))
-    .sort(compareHistoryAdjustmentsV527);
+  const salesOptions = { range, source: sourceKeyword, sourceRemarkKeyword: sourceKeyword };
+  const lots = getHistoryNetSoldLots(salesOptions);
+  const extraRemarks = getHistoryTypeV508() === "all" ? getAllHistoryStockAdjustments().filter(row =>
+    getHistoryAdjustmentType(row) !== "sale" &&
+    (!range || isDateWithinHistoryRange(historyAdjustmentEventDateV134(row), range)) &&
+    historyAdjustmentMatchesRemarkV552(row, sourceKeyword)
+  ) : [];
+  const adjustments = [
+    ...lots.map(lot => ({ ...lot.adjustment, delta: -Math.max(0, Number(lot.remainingQuantity) || 0) })),
+    ...extraRemarks
+  ].sort(compareHistoryAdjustmentsV527);
   const dateText = range ? (range.isSingleDay ? range.startDate : `${range.startDate} 至 ${range.endDate}`) : "全部历史";
   const groups = new Map();
   adjustments.forEach(adjustment => {
@@ -12829,15 +12867,19 @@ function renderHistorySalesSourceLookupV149(keyword, range, output) {
     if (!groups.has(date)) groups.set(date, []);
     groups.get(date).push(adjustment);
   });
-  const sections = Array.from(groups.entries()).map(([date, rows]) => `
+  const sections = Array.from(groups.entries()).map(([date, rows]) => {
+    const sales = rows.filter(row => getHistoryAdjustmentType(row) === "sale");
+    const extraCount = rows.length - sales.length;
+    return `
     <section class="history-range-day history-source-results-v149">
       <div class="history-range-day-header">
         <strong>${escapeHTML(date)}</strong>
-        <span>销售记录 ${formatNumber(rows.length)} 笔 · 售出 ${formatNumber(rows.reduce((sum, row) => sum + Math.abs(Number(row.delta) || 0), 0))}</span>
+        <span>销售记录 ${formatNumber(sales.length)} 笔 · 售出 ${formatNumber(sales.reduce((sum, row) => sum + Math.abs(Number(row.delta) || 0), 0))}${extraCount ? ` · 其他备注记录 ${formatNumber(extraCount)} 笔` : ""}</span>
       </div>
       ${buildDailyStockAdjustmentHtml(rows)}
     </section>
-  `).join("");
+  `;
+  }).join("");
   output.innerHTML = `
     <div class="history-related-notice history-source-summary-v149">
       <div class="history-related-title">
@@ -12849,7 +12891,7 @@ function renderHistorySalesSourceLookupV149(keyword, range, output) {
       </div>
     </div>
     ${sections || '<div class="empty-state">所选日期内没有这个地点或人员的有效销售记录</div>'}
-    ${buildHistorySoldCostSummary({ range, source: sourceKeyword })}
+    ${buildHistorySoldCostSummary(salesOptions)}
   `;
   return true;
 }
@@ -12883,7 +12925,7 @@ function renderImportHistoryByRange(
   const exactProduct = document.getElementById("historyLookupInput")?.dataset?.exactHistoryProduct || "";
   const batchQuery = resolveHistoryBatchQueryV529(keyword,exactProduct);
   if (batchQuery) {
-    renderResolvedHistoryBatchesV529(batchQuery.batches,range,output,importComparison);
+    renderResolvedHistoryBatchesV529(batchQuery.batches,range,output,importComparison,keyword);
     return;
   }
   if (!exactProduct && !isOriginalCostOnlySearchV218(keyword) &&
@@ -12981,14 +13023,14 @@ function renderSalesOnlyHistoryV508(startDate, endDate, input, output) {
   }
   const keyword = input.value.trim();
   if (!keyword && !range) {
-    output.innerHTML = '<div class="empty-state">输入产品、进口编号、地点或人员，或选择日期查看卖出历史</div>';
+    output.innerHTML = '<div class="empty-state">输入产品、进口编号、地点、人员或备注，或选择日期查看卖出历史</div>';
     return;
   }
   const exactProduct = input.dataset.exactHistoryProduct || "";
   const query = resolveHistoryBatchQueryV529(keyword,exactProduct);
   if (!query && !exactProduct && keyword && !isOriginalCostOnlySearchV218(keyword) &&
     renderHistorySalesSourceLookupV149(keyword,range,output)) return;
-  const options = query ? getHistoryBatchQueryOptionsV529(query.batches,range) : {range,keyword,exactProduct};
+  const options = query ? {...getHistoryBatchQueryOptionsV529(query.batches,range),batchRemarkKeyword:keyword} : {range,keyword,exactProduct};
   const lots = getHistoryNetSoldLots(options);
   const byDate = new Map();
   for (const lot of lots) {
@@ -13036,7 +13078,7 @@ function renderImportHistoryNowV134(importComparison = null) {
 
   const keyword = input.value.trim();
   if (!keyword) {
-    output.innerHTML = '<div class="empty-state">输入进口编号、海外运输单号 / 本地单号、产品名称、地点、人员，或选择日期范围查看历史资料</div>';
+    output.innerHTML = '<div class="empty-state">输入进口编号、运输单号、产品名称、地点、人员或备注，或选择日期范围查看历史资料</div>';
     return;
   }
 
@@ -13045,7 +13087,7 @@ function renderImportHistoryNowV134(importComparison = null) {
 
   const batchQuery = resolveHistoryBatchQueryV529(keyword,input.dataset.exactHistoryProduct || "");
   if (batchQuery) {
-    renderResolvedHistoryBatchesV529(batchQuery.batches,null,output,importComparison);
+    renderResolvedHistoryBatchesV529(batchQuery.batches,null,output,importComparison,keyword);
     return;
   }
   if (!input.dataset.exactHistoryProduct && !numericOriginalCostOnlyV218 && !strictProductPrefixV454 &&
@@ -18965,7 +19007,7 @@ function clearCurrentPageUnsavedInputs() {
 
     if (output) {
       output.innerHTML =
-        '<div class="empty-state">输入进口编号、海外运输单号 / 本地单号、产品名称、地点、人员，或选择日期范围查看历史资料</div>';
+        '<div class="empty-state">输入进口编号、运输单号、产品名称、地点、人员或备注，或选择日期范围查看历史资料</div>';
     }
 
     return "已清空历史查询";
