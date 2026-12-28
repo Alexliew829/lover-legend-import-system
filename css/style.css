@@ -7792,3 +7792,11 @@ button.history-species-toggle-v470{
     grid-column: 1 / -1;
   }
 }
+
+/* Highlight the never-sold filter in the picker and history results. */
+select option[value="never-sold"],
+select:has(option[value="never-sold"]:checked),
+.history-date-summary .history-never-sold-label {
+  color: #b42318;
+  font-weight: 700;
+}

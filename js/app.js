@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.2 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.3 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.2 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.3 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -3431,6 +3431,7 @@ function renderCostRevisionHistory() {
       keyword,
       { index:searchIndexV454, includeIndexedLogistics:false, productNameOnlyForNumeric:true }
     )) return true;
+    if (parseNeverSoldProductQuery(keyword)) return false;
     return [
       entry.importNumber,
       entry.fieldLabel,
@@ -4749,7 +4750,7 @@ function renderPromotionPendingSelectionV193(productsSource = null) {
 function updatePromotionBatchControlsV184(productsSource = null) {
   const query = String(document.getElementById("promotionExcludeSearchV183")?.value || "").trim();
   const filterMode = String(document.getElementById("promotionExcludeFilterV184")?.value || "latest");
-  const matches = query ? getPromotionSearchProductsV185(query, filterMode) : [];
+  const matches = query || filterMode === "never-sold" ? getPromotionSearchProductsV185(query, filterMode) : [];
   const selectedModeV388 = promotionScopeModeDraftV388 === "selected";
   const selectableIds = matches.filter(product => isPromotionProductSelectableV407(product)).map(product => String(product.id || "").toUpperCase());
   const products = Array.isArray(productsSource) ? productsSource : getProducts();
@@ -4805,7 +4806,7 @@ function renderPromotionExcludeSearchV183() {
   const promotion = getPromotionDraftV183();
   const rules = getMinimumPriceRulesV160();
   const originIndex = getMinimumPriceOriginIndexV160();
-  if (!query) {
+  if (!query && filterMode !== "never-sold") {
     results.innerHTML = `<div class="promotion-empty-v183">请输入产品名称、编号或进口编号后才显示产品</div>`;
     updatePromotionBatchControlsV184();
     return;
@@ -6998,7 +6999,50 @@ function resolveUnifiedProductSearchEntryV454(productLike, indexOverride = null)
   return createUnifiedProductSearchEntryV454(productLike || {}, index.context);
 }
 
+function parseNeverSoldProductQuery(queryValue) {
+  const query = String(queryValue || "").normalize("NFKC").trim();
+  const match = /(?:完全没有卖出过|没有卖出过|从未卖出(?:过)?|从未售出(?:过)?)/u.exec(query);
+  return match ? { keyword: (query.slice(0, match.index) + " " + query.slice(match.index + match[0].length)).trim() } : null;
+}
+
+let neverSoldProductsCache;
+function getProductsWithPossibleSales(index) {
+  const rows = getAllHistoryStockAdjustments();
+  if (neverSoldProductsCache?.rows === rows && neverSoldProductsCache.index === index) {
+    return neverSoldProductsCache.ids;
+  }
+  const ids = new Set();
+  rows.forEach(row => {
+    if (!(Number(row.delta) < 0)) return;
+    const type = getHistoryAdjustmentType(row);
+    if (type !== "sale" && type !== "pending") return;
+    const id = canonicalizeProductIdV449(row.productId, index.aliases) ||
+      resolveUnifiedProductSearchEntryV454(row, index).canonicalId;
+    if (id) ids.add(id);
+  });
+  neverSoldProductsCache = { rows, index, ids };
+  return ids;
+}
+
+function getNeverSoldProductId(productLike, index) {
+  const explicitId = String(productLike?.productId || (productLike?.productName ? "" : productLike?.id) || "").trim();
+  return explicitId ? canonicalizeProductIdV449(explicitId, index.aliases) :
+    resolveUnifiedProductSearchEntryV454(productLike, index).canonicalId;
+}
+
+function isProductNeverSold(productLike, index) {
+  if (!isCloudBootstrapComplete()) return false;
+  const id = getNeverSoldProductId(productLike, index);
+  return Boolean(id && index.byCanonicalId.has(id) && !getProductsWithPossibleSales(index).has(id));
+}
+
 function unifiedProductSearchMatchesV454(productLike, queryValue, options = {}) {
+  const neverSold = parseNeverSoldProductQuery(queryValue);
+  if (neverSold || options.neverSold === true) {
+    const index = options.index || getUnifiedProductSearchIndexV454();
+    if (!isProductNeverSold(productLike, index)) return false;
+    queryValue = neverSold ? neverSold.keyword : queryValue;
+  }
   const queryInfo = parseUnifiedProductSearchQueryV454(queryValue);
   if (!queryInfo.raw) return true;
   const index = options.index || getUnifiedProductSearchIndexV454();
@@ -10253,7 +10297,7 @@ function setupImportHistory() {
       endInput?.value || ""
     ).trim();
 
-    if (!keyword && !startDate && !endDate) {
+    if (!keyword && !startDate && !endDate && getHistoryTypeV508() !== "never-sold") {
       renderImportHistory();
       return false;
     }
@@ -10284,7 +10328,8 @@ function setupImportHistory() {
   };
 
   document.getElementById("historyTypeV508")?.addEventListener("change", () => {
-    if (historyManualLookupReadyV246) {
+    if (getHistoryTypeV508() === "never-sold") delete input.dataset.exactHistoryProduct;
+    if (historyManualLookupReadyV246 || getHistoryTypeV508() === "never-sold") {
       lastCompletedHistoryLookup = "";
       runHistoryLookup();
     }
@@ -10467,6 +10512,7 @@ function setupImportHistory() {
       }
 
       input.value = productName;
+      if (getHistoryTypeV508() === "never-sold") document.getElementById("historyTypeV508").value = "all";
       input.dataset.exactHistoryProduct = productName;
       lastCompletedHistoryLookup = "";
       historyManualLookupReadyV246 = true;
@@ -13333,6 +13379,38 @@ async function showHistoryImportSpeciesComparisonV517(query, token) {
   }
 }
 
+function renderNeverSoldHistory(keyword, startDate, endDate, output) {
+  if (!isCloudBootstrapComplete()) {
+    output.innerHTML = '<div class="empty-state">请等待资料同步完成后再查找从未卖出的产品</div>';
+    return;
+  }
+  const range = startDate || endDate ? getHistoryDateRange(startDate, endDate) : null;
+  if (range?.error) {
+    output.innerHTML = `<div class="empty-state">${escapeHTML(range.error)}</div>`;
+    return;
+  }
+  const index = getUnifiedProductSearchIndexV454();
+  const importedInRange = range ? new Set() : null;
+  if (importedInRange) {
+    for (const batch of getBatches()) {
+      for (const item of getBatchItemsForDisplay(batch)) {
+        if (isDateWithinHistoryRange(getHistoryImportTransactionDate(batch, item), range)) {
+          importedInRange.add(getNeverSoldProductId(item, index));
+        }
+      }
+    }
+  }
+  const products = filterSortInventoryProductsV324(keyword, "never-sold", getInventoryPreparedRowsV321({includeZeroStock:true}))
+    .filter(product => !importedInRange || importedInRange.has(canonicalizeProductIdV449(product.id, index.aliases)));
+  const dateLabel = range ? ` · 进口日期：${range.startDate}${range.isSingleDay ? "" : " 至 " + range.endDate}` : "";
+  output.innerHTML = `<div class="history-date-summary"><strong class="history-never-sold-label">从未卖出</strong><span>${formatNumber(products.length)} 项${escapeHTML(dateLabel)}</span></div>` +
+    (products.length ? products.map(product => `<div class="history-related-notice">
+      <div class="history-related-title"><button type="button" class="history-copy-product" data-history-product="${escapeHTML(product.name)}" title="点击查看产品历史">${escapeHTML(product.name)}</button>
+        ${buildProductIdCopyButtonV166(product.id, "history-product-id-v166")}</div>
+      <div class="history-related-batch"><span>当前库存 ${formatNumber(product.stock)} · 最近进口 ${escapeHTML(product.displayLastImport || "—")}</span></div>
+    </div>`).join("") : '<div class="empty-state">没有符合的产品</div>');
+}
+
 async function renderImportHistory() {
   // V24.6: history is manual-query only. Keeping text in the box must never
   // trigger expensive history scans from blur, navigation, sync refresh, etc.
@@ -13340,6 +13418,18 @@ async function renderImportHistory() {
   if (!document.getElementById("historyPage")?.classList.contains("active")) return;
   const token = ++historyLookupRenderTokenV134;
   const type = getHistoryTypeV508();
+  const input = document.getElementById("historyLookupInput");
+  const neverSold = input?.dataset.exactHistoryProduct ? null : parseNeverSoldProductQuery(input?.value);
+  if (type === "never-sold" || neverSold) {
+    const output = document.getElementById("historyResult");
+    if (output) renderNeverSoldHistory(
+      neverSold ? neverSold.keyword : input?.value || "",
+      document.getElementById("historyStartDateInput")?.value?.trim(),
+      document.getElementById("historyEndDateInput")?.value?.trim(),
+      output
+    );
+    return;
+  }
   hydrateHistorySalesCacheV179();
   const importComparison = type === "imports" ? {range:null, matches:[]} : null;
   renderImportHistoryNowV134(importComparison);
@@ -14325,7 +14415,7 @@ function renderBatchRowSuggestionBox(id) {
 
   const compactQueryV237 = normalizeProductPrefixKeywordV181(value);
   const productNameSetV237 = new Set(matchedReal.map(item => String(item.product?.name || "").trim().toLowerCase()));
-  const prefixSuggestionsV237 = (fuzzyReady || prefixQuery)
+  const prefixSuggestionsV237 = !parseNeverSoldProductQuery(value) && (fuzzyReady || prefixQuery)
     ? getProductPrefixRulesV181().filter(([keyword, prefix]) => {
         const normalizedKeyword = normalizeProductPrefixKeywordV181(keyword);
         const normalizedPrefix = normalizeSmartSearchText(prefix);
@@ -15577,7 +15667,7 @@ function renderBatchList() {
 
     const items = getBatchItemsForDisplay(batch);
 
-    const numberOrTransportMatch = queryInfoV454.numericOriginalCost === null &&
+    const numberOrTransportMatch = !parseNeverSoldProductQuery(keyword) && queryInfoV454.numericOriginalCost === null &&
       !queryInfoV454.strictPrefix && !queryInfoV454.hasModelWord && (
       sequentialSearchMatches(batch.importNumber, keyword) ||
       shipmentLocalNumberMatchesV235(batch.trackingNumber, keyword) ||
@@ -19672,12 +19762,14 @@ function formatProfitTargetV303(value) {
 function filterSortInventoryProductsV324(query = "", sortMode = "latest", sourceRows = null) {
   const keyword = String(query || "").trim().toLowerCase();
   const rows = Array.isArray(sourceRows) ? sourceRows : getInventoryPreparedRowsV321();
-  const searchIndexV454 = keyword ? getUnifiedProductSearchIndexV454() : null;
+  const neverSold = sortMode === "never-sold";
+  const searchIndexV454 = keyword || neverSold ? getUnifiedProductSearchIndexV454() : null;
   const products = rows.filter(product => {
     if (sortMode === "price-control" && !isMinimumPriceManualV160(product)) return false;
-    if (!keyword) return true;
+    if (!keyword && !neverSold) return true;
     return unifiedProductSearchMatchesV454(product, keyword, {
       index:searchIndexV454 || undefined,
+      neverSold,
       extraText:[product.importNumbers, product.overseasTrackingNumbers],
       includeIndexedLogistics:true,
       originalCostValues:Array.isArray(product.originalCostValuesV216) ? product.originalCostValuesV216 : []
@@ -19828,7 +19920,7 @@ function renderInventoryManagementList() {
   document.getElementById("inventoryPageCount").textContent = `${products.length} 项`;
 
   const normalizedKeyword = keyword.trim().toLowerCase();
-  const matchedBatch = normalizedKeyword
+  const matchedBatch = normalizedKeyword && sortMode !== "never-sold" && !parseNeverSoldProductQuery(keyword)
     ? getBatches().find(batch =>
         String(batch.importNumber || "").trim().toLowerCase() === normalizedKeyword
       )
@@ -21790,7 +21882,8 @@ function renderInventoryMasterV261(){
     const sup=inferSupplierFromProductV261(p),state=getMinimumPriceDisplayStateV315(p);
     return {product:p,productId:p.id||"",cnName:p.name||"",enName:productEnglishNameV262(p),supplierPrefix:supplierPrefixV261(sup?.prefix||""),category:p.category||"",stock:Number(p.stock)||0,originalCost:Math.max(0,Number(p.latestOriginalCost)||0),averageCost:Number(p.averageCost)||0,inventoryValue:(Number(p.stock)||0)*(Number(p.averageCost)||0),minimumPrice:state.price,lastImportDate:p.displayLastImport||"",lastImportNumber:String(p.latestImportNumber||""),remark:String(p.remark||""),importNumbers:String(p.importNumbers||""),overseasTrackingNumbers:String(p.overseasTrackingNumbers||""),originalCostValuesV216:Array.isArray(p.originalCostValuesV216)?p.originalCostValuesV216:[],latestSoldAt:Number(p.latestSoldAt)||0,netSoldQuantity:Number(p.netSoldQuantity)||0,cumulativeSoldProfit:Number(p.cumulativeSoldProfit)||0};
   });
-  const matchedBatch=keyword?getBatches().find(b=>String(b.importNumber||"").trim().toLowerCase()===keyword):null;
+  const matchedBatch=keyword && sort !== "never-sold" && !parseNeverSoldProductQuery(keyword)
+    ? getBatches().find(b=>String(b.importNumber||"").trim().toLowerCase()===keyword) : null;
   const totalStock=matchedBatch?getBatchItemsForDisplay(matchedBatch).reduce((sum,item)=>{const oq=Math.max(0,Number(item.originalQuantity??item.quantity)||0),rr=Number(item.remainingQuantity??item.quantity),rq=Number.isFinite(rr)?Math.min(oq,Math.max(0,Math.floor(rr))):oq;return sum+rq},0):rows.reduce((n,r)=>n+(Number(r.stock)||0),0);
   const totalValue=matchedBatch?(Number(matchedBatch.grandTotal)||0):rows.reduce((n,r)=>n+(Number(r.inventoryValue)||0),0);
   if(count)count.textContent=`${rows.length} 项`;
