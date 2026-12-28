@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.3 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.4 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.3 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.4 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -13403,12 +13403,34 @@ function renderNeverSoldHistory(keyword, startDate, endDate, output) {
   const products = filterSortInventoryProductsV324(keyword, "never-sold", getInventoryPreparedRowsV321({includeZeroStock:true}))
     .filter(product => !importedInRange || importedInRange.has(canonicalizeProductIdV449(product.id, index.aliases)));
   const dateLabel = range ? ` · 进口日期：${range.startDate}${range.isSingleDay ? "" : " 至 " + range.endDate}` : "";
-  output.innerHTML = `<div class="history-date-summary"><strong class="history-never-sold-label">从未卖出</strong><span>${formatNumber(products.length)} 项${escapeHTML(dateLabel)}</span></div>` +
-    (products.length ? products.map(product => `<div class="history-related-notice">
+  let totalStock = 0, totalValue = 0;
+  const rows = products.map(product => {
+    const stock = Number(product.stock) || 0;
+    const averageCost = Number(product.averageCost) || 0;
+    const value = stock * averageCost;
+    totalStock += stock;
+    totalValue += value;
+    return `<div class="history-related-notice">
       <div class="history-related-title"><button type="button" class="history-copy-product" data-history-product="${escapeHTML(product.name)}" title="点击查看产品历史">${escapeHTML(product.name)}</button>
         ${buildProductIdCopyButtonV166(product.id, "history-product-id-v166")}</div>
-      <div class="history-related-batch"><span>当前库存 ${formatNumber(product.stock)} · 最近进口 ${escapeHTML(product.displayLastImport || "—")}</span></div>
-    </div>`).join("") : '<div class="empty-state">没有符合的产品</div>');
+      <dl class="history-never-sold-metrics">
+        <div><dt>当前库存</dt><dd class="history-never-sold-quantity">${formatNumber(stock)} 棵</dd></div>
+        <div><dt>平均成本／棵</dt><dd>${formatMoney(averageCost, "RM ")}</dd></div>
+        <div><dt>库存成本总值</dt><dd>${formatMoney(value, "RM ")}</dd></div>
+        <div><dt>最近进口</dt><dd>${escapeHTML(product.displayLastImport || "—")}</dd></div>
+      </dl>
+    </div>`;
+  }).join("");
+  const summary = `<footer class="history-related-notice history-never-sold-summary" aria-label="筛选结果合计">
+    <strong>筛选结果合计</strong>
+    <dl class="history-never-sold-metrics">
+      <div><dt>产品项数</dt><dd>${formatNumber(products.length)} 项</dd></div>
+      <div><dt>库存总棵数</dt><dd>${formatNumber(totalStock)} 棵</dd></div>
+      <div><dt>库存成本总值</dt><dd>${formatMoney(totalValue, "RM ")}</dd></div>
+    </dl>
+  </footer>`;
+  output.innerHTML = `<div class="history-date-summary"><strong class="history-never-sold-label">从未卖出</strong><span>${formatNumber(products.length)} 项${escapeHTML(dateLabel)}</span></div>` +
+    (rows || '<div class="empty-state">没有符合的产品</div>') + summary;
 }
 
 async function renderImportHistory() {

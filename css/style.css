@@ -7793,10 +7793,47 @@ button.history-species-toggle-v470{
   }
 }
 
-/* Highlight the never-sold filter in the picker and history results. */
-select option[value="never-sold"],
-select:has(option[value="never-sold"]:checked),
-.history-date-summary .history-never-sold-label {
+/* Keep the open native menu neutral except for the never-sold option. */
+select:has(> option[value="never-sold"]) > option:not([value="never-sold"]) {
+  color: var(--text);
+}
+select > option[value="never-sold"],
+.history-date-summary .history-never-sold-label,
+.history-never-sold-quantity {
   color: #b42318;
   font-weight: 700;
+}
+select:not(:open):has(> option[value="never-sold"]:checked) {
+  color: #b42318;
+  font-weight: 700;
+}
+
+.history-never-sold-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px 12px;
+  margin: 0;
+  padding: 7px 0 2px;
+  border-top: 1px dashed #bad9c3;
+}
+.history-never-sold-metrics dt {
+  color: #455b4f;
+  font-size: 12px;
+}
+.history-never-sold-metrics dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.history-never-sold-summary .history-never-sold-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 4px;
+  border-top: 0;
+}
+@media (max-width: 620px) {
+  .history-never-sold-metrics,
+  .history-never-sold-summary .history-never-sold-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
