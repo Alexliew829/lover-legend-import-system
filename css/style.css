@@ -7837,3 +7837,63 @@ select:not(:open):has(> option[value="never-sold"]:checked) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Latest sale: align with the two price columns and keep it outside the notes toggle. */
+.product-stock-notes-and-sale-v555 {
+  --sale-row-gap-v555: 10px;
+  --sale-row-height-v555: 64px;
+  --sale-column-width-v555: calc((100% - var(--sale-row-gap-v555)) / 2);
+  margin: 8px calc(var(--product-card-panel-padding) + var(--product-card-panel-border)) 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sale-row-gap-v555);
+}
+.product-stock-card-v256 .product-stock-notes-and-sale-v555 > .product-stock-notes-panel {
+  grid-area: 1 / 1 / 2 / 3;
+  margin-top: 0;
+}
+.product-stock-notes-and-sale-v555 .product-stock-notes-title {
+  box-sizing: border-box;
+  display: block;
+  width: var(--sale-column-width-v555);
+  min-height: calc(var(--sale-row-height-v555) - 2px);
+  align-content: center;
+}
+.product-stock-latest-sale-v555 {
+  grid-area: 1 / 2;
+  align-self: start;
+  min-height: var(--sale-row-height-v555) !important;
+  background: #f3f9f5;
+  color: #087a43;
+}
+.product-stock-latest-sale-v555 > .product-stock-valuation-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  width: 100%;
+  white-space: normal;
+  color: inherit;
+}
+.product-stock-latest-sale-v555 .product-stock-valuation-split > span + span {
+  border-inline-start: 1px solid var(--border, #dce5df);
+  padding-inline-start: 8px;
+}
+.product-stock-latest-sale-v555 .product-stock-valuation-split > span strong {
+  color: inherit;
+}
+@media (max-width: 719px) {
+  .product-stock-notes-and-sale-v555 { --sale-row-gap-v555: var(--product-card-mobile-gap, 7px); }
+}
+@media (max-width: 700px) {
+  .product-stock-notes-and-sale-v555 { --sale-row-height-v555: 60px; }
+}
+@media (max-width: 620px) {
+  .product-stock-notes-and-sale-v555 { --sale-row-height-v555: 68px; }
+  .product-stock-modify-grid-v376 .product-stock-channel-price-v462 { min-height: 68px !important; }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split small { font-size: 12px; line-height: 1.3; }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split strong {
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    line-height: 1.3;
+  }
+}

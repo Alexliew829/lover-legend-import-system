@@ -2719,7 +2719,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.4 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.5 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2845,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.4 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.5 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -11300,6 +11300,7 @@ function slimHistorySalesLinkV179(link) {
     extraFee:historySalesFiniteOrNullV452(link?.extraFee),
     commissionAmount:historySalesFiniteOrNullV452(link?.commissionAmount),
     actualPrice:historySalesFiniteOrNullV452(link?.actualPrice),
+    unitPrice:historySalesFiniteOrNullV452(link?.unitPrice),
     profit:historySalesFiniteOrNullV452(link?.profit),
     profitRate:historySalesFiniteOrNullV452(link?.profitRate),
     productId:String(link?.productId||""),
@@ -17239,6 +17240,8 @@ function renderBatchProductStockResults() {
   }
 
   scheduleInventorySalesDetailsV505(products, "supplierPage");
+  const openNotesIds = new Set(Array.from(output.querySelectorAll(".product-stock-notes-panel[open]"))
+    .map(panel => panel.dataset.notesProductId));
   const suggestedPriceRulesV462 = getMinimumPriceRulesV160();
   const suggestedPriceOriginIndexV462 = getMinimumPriceOriginIndexV160();
   const clearanceMapV478 = getClearancePriceMapV478();
@@ -17314,7 +17317,7 @@ function renderBatchProductStockResults() {
       </div>
 
       ${buildProductPendingSalesHtmlV77(product)}
-      ${buildProductAdjustmentNotesPanel(product)}
+      ${buildProductAdjustmentNotesPanel(product, openNotesIds.has(productIdV256))}
     </div>`;
   }).join("");
 
@@ -17409,7 +17412,23 @@ function renderProductNoteCopyV541(value, label) {
   return `<button type="button" class="product-stock-note-copy-v541" data-note-copy-value="${safe}" title="点击复制${label}" aria-label="复制${label}：${safe}">${safe}</button>`;
 }
 
-function buildProductAdjustmentNotesPanel(product) {
+function getLatestProductSaleFiguresV555(detail, link) {
+  const amount = historySalesFiniteOrNullV452(detail?.actualPrice) ?? historySalesFiniteOrNullV452(link?.actualPrice);
+  const quantity = [detail?.quantity, detail?.processedQty, link?.quantity, link?.processedQty]
+    .map(Number).find(value => Number.isFinite(value) && value > 0);
+  const savedUnitPrice = historySalesFiniteOrNullV452(detail?.unitPrice) ??
+    (historySalesFiniteOrNullV452(detail?.actualPrice) === null ? historySalesFiniteOrNullV452(link?.unitPrice) : null);
+  const profit = historySalesFiniteOrNullV452(detail?.profit) ?? historySalesFiniteOrNullV452(link?.profit);
+  const profitRate = historySalesFiniteOrNullV452(detail?.profitRate) ??
+    historySalesFiniteOrNullV452(link?.profitRate) ??
+    (profit !== null && amount > 0 ? profit / amount * 100 : null);
+  return {
+    unitPrice: savedUnitPrice > 0 ? savedUnitPrice : amount > 0 && quantity ? amount / quantity : null,
+    profitRate
+  };
+}
+
+function buildProductAdjustmentNotesPanel(product, open = false) {
   const adjustments = getProductStockAdjustments(product)
     .slice()
     .sort((a, b) => String(b?.createdAt || "").localeCompare(String(a?.createdAt || "")));
@@ -17452,8 +17471,12 @@ function buildProductAdjustmentNotesPanel(product) {
       </div>`;
   }).join("");
 
+  const link = product.latestSaleLinkV555;
+  const detail = link?.linkId ? historySalesDetailsByLinkV134.get(String(link.linkId).trim()) : null;
+  const {unitPrice, profitRate} = getLatestProductSaleFiguresV555(detail, link);
   return `
-    <details class="product-stock-notes-panel">
+    <div class="product-stock-notes-and-sale-v555">
+    <details class="product-stock-notes-panel" data-notes-product-id="${escapeHTML(String(product?.id || "").trim())}"${open ? " open" : ""}>
       <summary class="product-stock-notes-title">📝 备注记录 <span>${formatNumber(groups.length)} 笔 · 查看 / 修改</span></summary>
       <div class="product-stock-notes-list">
         ${rows || `<div class="product-stock-notes-empty">暂无备注记录</div>`}
@@ -17461,7 +17484,14 @@ function buildProductAdjustmentNotesPanel(product) {
           <button type="button" class="product-stock-note-add-btn" data-product-id="${escapeHTML(product?.id || "")}">＋ 新增备注</button>
         </div>
       </div>
-    </details>`;
+    </details>
+    <div class="product-stock-latest-sale-v555 product-stock-metric-v256">
+      <span class="product-stock-valuation-split">
+        <span><small>最近成交价／棵</small><strong>${unitPrice === null ? "—" : formatMoney(unitPrice, "RM ")}</strong></span>
+        <span><small>成交利润率</small><strong>${profitRate === null ? "—" : `${profitRate.toFixed(2)}%`}</strong></span>
+      </span>
+    </div>
+    </div>`;
 }
 
 function editProductAdjustmentNote(productId, adjustmentId) {
@@ -19514,6 +19544,8 @@ function getInventorySalesAnalyticsV146() {
   const profitById = new Map(), profitByName = new Map();
   const coveredById = new Map(), coveredByName = new Map();
   const missingLinksByProduct = new Map();
+  const latestSaleById = new Map();
+  const aliases = getProductIdAliasesV449();
   const latestById = new Map(), latestByName = new Map();
   const profitGroups = new Map();
   const allAdjustments = getAllHistoryStockAdjustments();
@@ -19537,6 +19569,15 @@ function getInventorySalesAnalyticsV146() {
     }
 
     const link = getHistorySalesLinkForAdjustmentV137(adjustment, allAdjustments);
+    const canonicalId = canonicalizeProductIdV449(productId, aliases);
+    if (canonicalId && quantity) {
+      const order = getHistoryAdjustmentOrderV527(adjustment);
+      const previous = latestSaleById.get(canonicalId);
+      const comparison = previous ? compareHistoryOrderV527(order, previous.order) : 1;
+      if (comparison > 0 || (comparison === 0 && !previous?.link && link)) {
+        latestSaleById.set(canonicalId, { order, link });
+      }
+    }
     const linkId = String(link?.linkId || "").trim();
     if (!linkId || !quantity) return;
     const productKey = productId ? `id:${productId}` : `name:${productName}`;
@@ -19564,7 +19605,7 @@ function getInventorySalesAnalyticsV146() {
     if (entry.productName) profitByName.set(entry.productName, (Number(profitByName.get(entry.productName)) || 0) + netProfit);
   });
 
-  const value = { quantityById, quantityByName, profitById, profitByName, latestById, latestByName, coveredById, coveredByName, missingLinksByProduct };
+  const value = { quantityById, quantityByName, profitById, profitByName, latestById, latestByName, coveredById, coveredByName, missingLinksByProduct, latestSaleById, aliases };
   inventorySalesAnalyticsCacheV146 = { signature, value };
   return value;
 }
@@ -19576,6 +19617,7 @@ function getInventoryProductSalesV505(product, analytics) {
   const get = (byIdMap, byNameMap) => (byId ? byIdMap.get(id) : byNameMap.get(name)) ?? 0;
   return {
     latestSoldAt: get(analytics.latestById, analytics.latestByName),
+    latestSaleLinkV555: analytics.latestSaleById.get(canonicalizeProductIdV449(id, analytics.aliases))?.link,
     netSoldQuantity: get(analytics.quantityById, analytics.quantityByName),
     cumulativeSoldProfit: get(analytics.profitById, analytics.profitByName),
     soldProfitCoveredQuantity: get(analytics.coveredById, analytics.coveredByName),
@@ -19616,6 +19658,18 @@ function scheduleInventorySalesDetailsV505(products, page) {
   products.forEach(product => product.outstandingProfitLinksV505?.forEach(id => {
     if (!historySalesMissingLinkIdsV452.has(id) && now - (inventorySalesLinkAttemptV505.get(id) || 0) >= 60000) ids.add(id);
   }));
+  const latestLinks = new Map();
+  if (page === "supplierPage") products.forEach(product => {
+    const link = product.latestSaleLinkV555;
+    const id = String(link?.linkId || "").trim();
+    if (!id || historySalesMissingLinkIdsV452.has(id) ||
+        now - (inventorySalesLinkAttemptV505.get(id) || 0) < 60000) return;
+    const figures = getLatestProductSaleFiguresV555(historySalesDetailsByLinkV134.get(id), link);
+    if (figures.unitPrice === null || figures.profitRate === null) {
+      latestLinks.set(id, link);
+      ids.add(id);
+    }
+  });
   if (!ids.size) return;
   const renderActive = () => {
     if (document.hidden) return;
@@ -19629,8 +19683,13 @@ function scheduleInventorySalesDetailsV505(products, page) {
       if (document.hidden || document.querySelector(".page.active")?.id !== page) return;
       ids.forEach(id => inventorySalesLinkAttemptV505.set(id, Date.now()));
       await ensureVisibleHistorySalesDetailsV134();
-      const remaining = new Set(Array.from(ids).filter(id =>
-        historySalesFiniteOrNullV452(historySalesDetailsByLinkV134.get(id)?.profit) === null));
+      const remaining = new Set(Array.from(ids).filter(id => {
+        const detail = historySalesDetailsByLinkV134.get(id);
+        if (historySalesFiniteOrNullV452(detail?.profit) === null) return true;
+        if (!latestLinks.has(id)) return false;
+        const figures = getLatestProductSaleFiguresV555(detail, latestLinks.get(id));
+        return figures.unitPrice === null || figures.profitRate === null;
+      }));
       if (remaining.size && historyAllSalesLinksLoadedV136) renderActive();
       // Some older Sales cards are only returned by the per-date/location endpoint.
       if (remaining.size) await ensureCurrentVisibleHistorySalesDetailsV430(remaining);
