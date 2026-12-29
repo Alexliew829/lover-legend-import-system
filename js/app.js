@@ -28,8 +28,7 @@ window.addEventListener("pageshow", () => {
   window.setTimeout(() => {
     const ids = ["inventorySearch","batchSearch","batchLookupInput","historyLookupInput","batchProductStockSearch","inventoryMasterSearchV261","costRevisionHistorySearch"];
     const hadRestoredValue = ids.some(id => String(document.getElementById(id)?.value || "").length > 0);
-    setupNeverSoldFilterMenusV556();
-  clearTransientSearchInputsOnReloadV304();
+    clearTransientSearchInputsOnReloadV304();
     if (!hadRestoredValue) return;
     // Local repaint only; no cloud/sync request. This catches Safari/iOS form-state
     // restoration that can occur after DOMContentLoaded on a true refresh.
@@ -177,6 +176,7 @@ function cleanupLegacySettingsResidueV323() {
 }
 
 function initializeImportApplication() {
+  setupNeverSoldFilterMenusV556();
   clearTransientSearchInputsOnReloadV304();
   // V37.4: clean any stale PZ+BS duplicate cache before Dashboard/Inventory first paint.
   if (typeof repairLocalBsCanonicalCacheV365 === "function") repairLocalBsCanonicalCacheV365();
@@ -2720,7 +2720,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.6 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.7 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2846,7 +2846,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.6 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.7 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -17318,7 +17318,7 @@ function renderBatchProductStockResults() {
       </div>
 
       ${buildProductPendingSalesHtmlV77(product)}
-      ${buildProductAdjustmentNotesPanel(product, openNotesIds.has(productIdV256), channelMarginsV471.unitCost)}
+      ${buildProductAdjustmentNotesPanel(product, openNotesIds.has(productIdV256))}
     </div>`;
   }).join("");
 
@@ -17423,12 +17423,19 @@ function getLatestProductSaleUnitPriceV556(detail, link) {
   return savedUnitPrice > 0 ? savedUnitPrice : amount > 0 && quantity ? amount / quantity : null;
 }
 
-function getLatestProductSaleMarginV556(unitPrice, unitCost) {
-  return Number.isFinite(unitPrice) && unitPrice > 0 && Number.isFinite(unitCost) && unitCost >= 0
-    ? (unitPrice - unitCost) / unitPrice * 100 : null;
+function getLatestProductSaleCardFieldsV557(link) {
+  const linkId = String(link?.linkId || "").trim();
+  const detail = linkId ? historySalesDetailsByLinkV134.get(linkId) : null;
+  // The downloaded card wins, including an explicitly missing rate.
+  // A stored rate may only come from this same sale link, never another sale or current costs.
+  const rate = detail && Object.prototype.hasOwnProperty.call(detail, "profitRate")
+    ? detail.profitRate : link?.profitRate;
+  const profitRate = typeof rate === "number" || (typeof rate === "string" && rate.trim() !== "")
+    ? historySalesFiniteOrNullV452(rate) : null;
+  return { unitPrice: getLatestProductSaleUnitPriceV556(detail, link), profitRate };
 }
 
-function buildProductAdjustmentNotesPanel(product, open = false, unitCost = null) {
+function buildProductAdjustmentNotesPanel(product, open = false) {
   const adjustments = getProductStockAdjustments(product)
     .slice()
     .sort((a, b) => String(b?.createdAt || "").localeCompare(String(a?.createdAt || "")));
@@ -17471,10 +17478,7 @@ function buildProductAdjustmentNotesPanel(product, open = false, unitCost = null
       </div>`;
   }).join("");
 
-  const link = product.latestSaleLinkV555;
-  const detail = link?.linkId ? historySalesDetailsByLinkV134.get(String(link.linkId).trim()) : null;
-  const unitPrice = getLatestProductSaleUnitPriceV556(detail, link);
-  const profitRate = getLatestProductSaleMarginV556(unitPrice, unitCost);
+  const { unitPrice, profitRate } = getLatestProductSaleCardFieldsV557(product.latestSaleLinkV555);
   return `
     <div class="product-stock-notes-and-sale-v555">
     <details class="product-stock-notes-panel" data-notes-product-id="${escapeHTML(String(product?.id || "").trim())}"${open ? " open" : ""}>
@@ -19666,7 +19670,8 @@ function scheduleInventorySalesDetailsV505(products, page) {
     const id = String(link?.linkId || "").trim();
     if (!id || historySalesMissingLinkIdsV452.has(id) ||
         now - (inventorySalesLinkAttemptV505.get(id) || 0) < 60000) return;
-    if (getLatestProductSaleUnitPriceV556(historySalesDetailsByLinkV134.get(id), link) === null) {
+    const { unitPrice, profitRate } = getLatestProductSaleCardFieldsV557(link);
+    if (unitPrice === null || profitRate === null) {
       latestLinks.set(id, link);
       ids.add(id);
     }
@@ -19686,8 +19691,10 @@ function scheduleInventorySalesDetailsV505(products, page) {
       await ensureVisibleHistorySalesDetailsV134();
       const remaining = new Set(Array.from(ids).filter(id => {
         const detail = historySalesDetailsByLinkV134.get(id);
-        return (profitIds.has(id) && historySalesFiniteOrNullV452(detail?.profit) === null) ||
-          (latestLinks.has(id) && getLatestProductSaleUnitPriceV556(detail, latestLinks.get(id)) === null);
+        if (profitIds.has(id) && historySalesFiniteOrNullV452(detail?.profit) === null) return true;
+        if (!latestLinks.has(id)) return false;
+        const { unitPrice, profitRate } = getLatestProductSaleCardFieldsV557(latestLinks.get(id));
+        return unitPrice === null || profitRate === null;
       }));
       if (remaining.size && historyAllSalesLinksLoadedV136) renderActive();
       // Some older Sales cards are only returned by the per-date/location endpoint.
@@ -22545,7 +22552,6 @@ function getSuggestedChannelMarginsV471(product, prices, rules, originIndex) {
     return { freight, commissionRate, profit, profitRate:price > 0 ? profit / price * 100 : null };
   };
   return {
-    unitCost: cost,
     retail:calculate(prices.retailPrice, 0),
     fair:calculate(prices.fairPrice, (1 - SUGGESTED_CHANNEL_PRICE_RULES_V462.fairNetFactor) * 100)
   };
@@ -22683,7 +22689,8 @@ function setFilterValueV556(select, value) {
 
 function setupNeverSoldFilterMenusV556() {
   const filters = Array.from(document.querySelectorAll('select')).filter(
-    select => Array.from(select.options).some(option => option.value === 'never-sold')
+    select => !neverSoldFilterViewsV556.has(select) &&
+      Array.from(select.options).some(option => option.value === 'never-sold')
   );
   if (!filters.length) return;
   const menu = document.createElement('div');
