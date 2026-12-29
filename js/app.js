@@ -28,7 +28,8 @@ window.addEventListener("pageshow", () => {
   window.setTimeout(() => {
     const ids = ["inventorySearch","batchSearch","batchLookupInput","historyLookupInput","batchProductStockSearch","inventoryMasterSearchV261","costRevisionHistorySearch"];
     const hadRestoredValue = ids.some(id => String(document.getElementById(id)?.value || "").length > 0);
-    clearTransientSearchInputsOnReloadV304();
+    setupNeverSoldFilterMenusV556();
+  clearTransientSearchInputsOnReloadV304();
     if (!hadRestoredValue) return;
     // Local repaint only; no cloud/sync request. This catches Safari/iOS form-state
     // restoration that can occur after DOMContentLoaded on a true refresh.
@@ -2719,7 +2720,7 @@ function setupShippingResponsibilityV439() {
     button.textContent = "保存中…";
     setShippingResponsibilityStatusV440("保存中…", "saving");
     try {
-      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.5 成本设置原子同步模块未载入，请强制刷新。");
+      if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.6 成本设置原子同步模块未载入，请强制刷新。");
       await updatePricingSettingsFastV446({ shippingResponsibilityV439:selected });
       populateShippingResponsibilityV439();
       if (panel) panel.dataset.dirtyV439 = "0";
@@ -2845,7 +2846,7 @@ async function saveCommissionRateV441(value, { enabled = true, skipConfirm = fal
   if (button) { button.disabled = true; button.textContent = "保存中…"; }
   setCommissionRateStatusV441("保存中…", "saving");
   try {
-    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.5 成本设置原子同步模块未载入，请强制刷新。");
+    if (typeof updatePricingSettingsFastV446 !== "function") throw new Error("V55.6 成本设置原子同步模块未载入，请强制刷新。");
     await updatePricingSettingsFastV446({ commissionRate:nextRate, hostCommissionV481:{enabled, rate:rememberedRate} });
     populateCommissionRateV441();
     if (panel) panel.dataset.dirtyV441 = "0";
@@ -5102,7 +5103,7 @@ function clearPromotionSearchStateV212() {
   const marginButtonV407 = document.getElementById("promotionSetMarginSelectedV407");
   promotionSearchSelectionV184 = new Set();
   if (searchInput) searchInput.value = "";
-  if (filterInput) filterInput.value = "latest";
+  setFilterValueV556(filterInput, "latest");
   if (results) results.innerHTML = "";
   if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
   if (confirmButton) { confirmButton.disabled = true; confirmButton.textContent = `${promotionScopeModeDraftV388 === "selected" ? "确认加入促销" : "确认加入排除"}（0）`; }
@@ -5519,7 +5520,7 @@ function setupPromotionSettingsV183() {
       clearPromotionSearchStateV212();
       if (priceSearch) priceSearch.value = "";
       const priceSort = document.getElementById("promotionPriceListSortV185");
-      if (priceSort) priceSort.value = "latest";
+      setFilterValueV556(priceSort, "latest");
       if (searchResults) searchResults.innerHTML = "";
       if (pricePanel) pricePanel.hidden = true;
       const priceList = document.getElementById("promotionPriceListV183");
@@ -10196,7 +10197,7 @@ function getHistoryTypeV508() {
 function clearHistoryPageView() {
   historyManualLookupReadyV246 = false;
   const type = document.getElementById("historyTypeV508");
-  if (type) type.value = "all";
+  setFilterValueV556(type, "all");
   const input =
     document.getElementById("historyLookupInput");
   const startInput =
@@ -10512,7 +10513,7 @@ function setupImportHistory() {
       }
 
       input.value = productName;
-      if (getHistoryTypeV508() === "never-sold") document.getElementById("historyTypeV508").value = "all";
+      if (getHistoryTypeV508() === "never-sold") setFilterValueV556(document.getElementById("historyTypeV508"), "all");
       input.dataset.exactHistoryProduct = productName;
       lastCompletedHistoryLookup = "";
       historyManualLookupReadyV246 = true;
@@ -17143,7 +17144,7 @@ function resetUnsearchedProductQueryV488() {
   const sort = document.getElementById("batchProductStockSortV421");
   const results = document.getElementById("batchProductStockResults");
   const status = document.getElementById("batchProductStockStatus");
-  if (sort) sort.value = "";
+  setFilterValueV556(sort, "");
   if (results) {
     results.hidden = true;
     results.innerHTML = "";
@@ -17317,7 +17318,7 @@ function renderBatchProductStockResults() {
       </div>
 
       ${buildProductPendingSalesHtmlV77(product)}
-      ${buildProductAdjustmentNotesPanel(product, openNotesIds.has(productIdV256))}
+      ${buildProductAdjustmentNotesPanel(product, openNotesIds.has(productIdV256), channelMarginsV471.unitCost)}
     </div>`;
   }).join("");
 
@@ -17412,23 +17413,22 @@ function renderProductNoteCopyV541(value, label) {
   return `<button type="button" class="product-stock-note-copy-v541" data-note-copy-value="${safe}" title="点击复制${label}" aria-label="复制${label}：${safe}">${safe}</button>`;
 }
 
-function getLatestProductSaleFiguresV555(detail, link) {
-  const amount = historySalesFiniteOrNullV452(detail?.actualPrice) ?? historySalesFiniteOrNullV452(link?.actualPrice);
+function getLatestProductSaleUnitPriceV556(detail, link) {
+  const detailedAmount = historySalesFiniteOrNullV452(detail?.actualPrice);
+  const amount = detailedAmount ?? historySalesFiniteOrNullV452(link?.actualPrice);
   const quantity = [detail?.quantity, detail?.processedQty, link?.quantity, link?.processedQty]
     .map(Number).find(value => Number.isFinite(value) && value > 0);
   const savedUnitPrice = historySalesFiniteOrNullV452(detail?.unitPrice) ??
-    (historySalesFiniteOrNullV452(detail?.actualPrice) === null ? historySalesFiniteOrNullV452(link?.unitPrice) : null);
-  const profit = historySalesFiniteOrNullV452(detail?.profit) ?? historySalesFiniteOrNullV452(link?.profit);
-  const profitRate = historySalesFiniteOrNullV452(detail?.profitRate) ??
-    historySalesFiniteOrNullV452(link?.profitRate) ??
-    (profit !== null && amount > 0 ? profit / amount * 100 : null);
-  return {
-    unitPrice: savedUnitPrice > 0 ? savedUnitPrice : amount > 0 && quantity ? amount / quantity : null,
-    profitRate
-  };
+    (detailedAmount === null ? historySalesFiniteOrNullV452(link?.unitPrice) : null);
+  return savedUnitPrice > 0 ? savedUnitPrice : amount > 0 && quantity ? amount / quantity : null;
 }
 
-function buildProductAdjustmentNotesPanel(product, open = false) {
+function getLatestProductSaleMarginV556(unitPrice, unitCost) {
+  return Number.isFinite(unitPrice) && unitPrice > 0 && Number.isFinite(unitCost) && unitCost >= 0
+    ? (unitPrice - unitCost) / unitPrice * 100 : null;
+}
+
+function buildProductAdjustmentNotesPanel(product, open = false, unitCost = null) {
   const adjustments = getProductStockAdjustments(product)
     .slice()
     .sort((a, b) => String(b?.createdAt || "").localeCompare(String(a?.createdAt || "")));
@@ -17473,7 +17473,8 @@ function buildProductAdjustmentNotesPanel(product, open = false) {
 
   const link = product.latestSaleLinkV555;
   const detail = link?.linkId ? historySalesDetailsByLinkV134.get(String(link.linkId).trim()) : null;
-  const {unitPrice, profitRate} = getLatestProductSaleFiguresV555(detail, link);
+  const unitPrice = getLatestProductSaleUnitPriceV556(detail, link);
+  const profitRate = getLatestProductSaleMarginV556(unitPrice, unitCost);
   return `
     <div class="product-stock-notes-and-sale-v555">
     <details class="product-stock-notes-panel" data-notes-product-id="${escapeHTML(String(product?.id || "").trim())}"${open ? " open" : ""}>
@@ -17487,7 +17488,7 @@ function buildProductAdjustmentNotesPanel(product, open = false) {
     </details>
     <div class="product-stock-latest-sale-v555 product-stock-metric-v256">
       <span class="product-stock-valuation-split">
-        <span><small>最近成交价／棵</small><strong>${unitPrice === null ? "—" : formatMoney(unitPrice, "RM ")}</strong></span>
+        <span><small>最近成交价</small><strong>${unitPrice === null ? "—" : formatMoney(unitPrice, "RM ")}</strong></span>
         <span><small>成交利润率</small><strong>${profitRate === null ? "—" : `${profitRate.toFixed(2)}%`}</strong></span>
       </span>
     </div>
@@ -19103,7 +19104,7 @@ function clearCurrentPageUnsavedInputs() {
     const search = document.getElementById("inventorySearch");
     const sort = document.getElementById("inventorySort");
     if (search) search.value = "";
-    if (sort) sort.value = "latest";
+    setFilterValueV556(sort, "latest");
     renderInventoryManagementList();
     return "已清空首页搜索";
   }
@@ -19658,14 +19659,14 @@ function scheduleInventorySalesDetailsV505(products, page) {
   products.forEach(product => product.outstandingProfitLinksV505?.forEach(id => {
     if (!historySalesMissingLinkIdsV452.has(id) && now - (inventorySalesLinkAttemptV505.get(id) || 0) >= 60000) ids.add(id);
   }));
+  const profitIds = new Set(ids);
   const latestLinks = new Map();
   if (page === "supplierPage") products.forEach(product => {
     const link = product.latestSaleLinkV555;
     const id = String(link?.linkId || "").trim();
     if (!id || historySalesMissingLinkIdsV452.has(id) ||
         now - (inventorySalesLinkAttemptV505.get(id) || 0) < 60000) return;
-    const figures = getLatestProductSaleFiguresV555(historySalesDetailsByLinkV134.get(id), link);
-    if (figures.unitPrice === null || figures.profitRate === null) {
+    if (getLatestProductSaleUnitPriceV556(historySalesDetailsByLinkV134.get(id), link) === null) {
       latestLinks.set(id, link);
       ids.add(id);
     }
@@ -19685,10 +19686,8 @@ function scheduleInventorySalesDetailsV505(products, page) {
       await ensureVisibleHistorySalesDetailsV134();
       const remaining = new Set(Array.from(ids).filter(id => {
         const detail = historySalesDetailsByLinkV134.get(id);
-        if (historySalesFiniteOrNullV452(detail?.profit) === null) return true;
-        if (!latestLinks.has(id)) return false;
-        const figures = getLatestProductSaleFiguresV555(detail, latestLinks.get(id));
-        return figures.unitPrice === null || figures.profitRate === null;
+        return (profitIds.has(id) && historySalesFiniteOrNullV452(detail?.profit) === null) ||
+          (latestLinks.has(id) && getLatestProductSaleUnitPriceV556(detail, latestLinks.get(id)) === null);
       }));
       if (remaining.size && historyAllSalesLinksLoadedV136) renderActive();
       // Some older Sales cards are only returned by the per-date/location endpoint.
@@ -22546,6 +22545,7 @@ function getSuggestedChannelMarginsV471(product, prices, rules, originIndex) {
     return { freight, commissionRate, profit, profitRate:price > 0 ? profit / price * 100 : null };
   };
   return {
+    unitCost: cost,
     retail:calculate(prices.retailPrice, 0),
     fair:calculate(prices.fairPrice, (1 - SUGGESTED_CHANNEL_PRICE_RULES_V462.fairNetFactor) * 100)
   };
@@ -22671,4 +22671,143 @@ if (isMobileOrTabletDevice() && !document.documentElement.classList.contains("ac
   document.addEventListener("import-access-unlocked", scheduleImportApplicationStartup, { once: true });
 } else {
   scheduleImportApplicationStartup();
+}
+
+const neverSoldFilterViewsV556 = new WeakMap();
+
+function setFilterValueV556(select, value) {
+  if (!select) return;
+  select.value = value;
+  neverSoldFilterViewsV556.get(select)?.();
+}
+
+function setupNeverSoldFilterMenusV556() {
+  const filters = Array.from(document.querySelectorAll('select')).filter(
+    select => Array.from(select.options).some(option => option.value === 'never-sold')
+  );
+  if (!filters.length) return;
+  const menu = document.createElement('div');
+  menu.id = 'neverSoldFilterMenuV556';
+  menu.className = 'never-sold-filter-menu-v556';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  document.body.append(menu);
+  let active = null;
+
+  function close(restoreFocus = false) {
+    if (!active) return;
+    const { trigger } = active;
+    active = null;
+    menu.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
+  function open(select, trigger, atEnd) {
+    close();
+    active = { select, trigger };
+    menu.setAttribute('aria-labelledby', trigger.id);
+    menu.replaceChildren(...Array.from(select.options).filter(option => !option.hidden).map(option => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.tabIndex = -1;
+      item.textContent = option.textContent;
+      item.dataset.value = option.value;
+      item.disabled = option.disabled;
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(option.selected));
+      return item;
+    }));
+    const bounds = trigger.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const leftEdge = viewport?.offsetLeft || 0;
+    const topEdge = viewport?.offsetTop || 0;
+    const viewportWidth = viewport?.width || window.innerWidth;
+    const viewportHeight = viewport?.height || window.innerHeight;
+    const width = Math.min(Math.max(bounds.width, 168), viewportWidth - 16);
+    const below = topEdge + viewportHeight - bounds.bottom - 12;
+    const above = bounds.top - topEdge - 12;
+    const opensAbove = below < 216 && above > below;
+    menu.style.width = width + 'px';
+    menu.style.left = Math.max(leftEdge + 8, Math.min(bounds.left, leftEdge + viewportWidth - width - 8)) + 'px';
+    menu.style.maxHeight = Math.max(36, opensAbove ? above : below) + 'px';
+    menu.hidden = false;
+    menu.style.top = (opensAbove ? bounds.top - menu.offsetHeight - 4 : bounds.bottom + 4) + 'px';
+    trigger.setAttribute('aria-expanded', 'true');
+    const items = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+    const focused = atEnd ? items.at(-1) : items.find(item => item.dataset.value === select.value) || items[0];
+    focused?.focus({ preventScroll: true });
+    if (focused) {
+      const menuBounds = menu.getBoundingClientRect();
+      const itemBounds = focused.getBoundingClientRect();
+      if (itemBounds.bottom > menuBounds.bottom) menu.scrollTop += itemBounds.bottom - menuBounds.bottom;
+      if (itemBounds.top < menuBounds.top) menu.scrollTop -= menuBounds.top - itemBounds.top;
+    }
+  }
+
+  filters.forEach(select => {
+    const trigger = document.createElement('button');
+    const title = select.getAttribute('aria-label') || '选择筛选条件';
+    trigger.type = 'button';
+    trigger.id = select.id + '-filter-v556';
+    trigger.className = 'never-sold-filter-trigger-v556';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', menu.id);
+    const sync = () => {
+      const label = select.selectedOptions[0]?.textContent || title;
+      trigger.textContent = label;
+      trigger.setAttribute('aria-label', label === title ? title : title + '：' + label);
+      trigger.classList.toggle('is-never-sold-v556', select.value === 'never-sold');
+      trigger.disabled = select.disabled;
+    };
+    neverSoldFilterViewsV556.set(select, sync);
+    select.after(trigger);
+    select.classList.add('never-sold-filter-source-v556');
+    select.addEventListener('change', sync);
+    sync();
+    trigger.addEventListener('click', () => active?.select === select ? close() : open(select, trigger, false));
+    trigger.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      open(select, trigger, event.key === 'ArrowUp');
+    });
+  });
+
+  menu.addEventListener('click', event => {
+    const item = event.target.closest('button[data-value]');
+    if (!active || !item || item.disabled) return;
+    const { select } = active;
+    close(true);
+    if (select.value === item.dataset.value) return;
+    setFilterValueV556(select, item.dataset.value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Tab' || event.key === 'Escape') {
+      if (event.key === 'Escape') event.preventDefault();
+      close(true);
+      return;
+    }
+    const items = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement);
+    const target = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+      event.key === 'ArrowDown' ? (current + 1) % items.length :
+      event.key === 'ArrowUp' ? (current + items.length - 1) % items.length : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    items[target].focus();
+  });
+
+  const closeOutside = event => {
+    if (active && !menu.contains(event.target) && !active.trigger.contains(event.target)) close();
+  };
+  document.addEventListener('pointerdown', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  window.addEventListener('resize', () => close(true));
+  window.addEventListener('scroll', event => {
+    if (active && !menu.contains(event.target)) close(true);
+  }, true);
 }

@@ -638,7 +638,7 @@ small {
 }
 
 #inventorySearch,
-#inventorySort {
+:is(#inventorySort, #inventorySort-filter-v556) {
   min-height: 42px;
   height: 42px;
   padding-top: 8px;
@@ -6028,7 +6028,7 @@ body.system-media-preview-open-v305{overflow:hidden}
 #promotionNameV183,#promotionExcludeSearchV183,#promotionPriceListSearchV183{text-align:left!important}
 #promotionNameV183::placeholder,#promotionExcludeSearchV183::placeholder,#promotionPriceListSearchV183::placeholder{text-align:left!important}
 #promotionExcludeSearchV183,#promotionPriceListSearchV183{width:100%;box-sizing:border-box;margin:4px 0 10px}
-.promotion-search-tools-v184{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr);gap:10px;align-items:center}.promotion-search-tools-v184 select{margin:4px 0 10px}
+.promotion-search-tools-v184{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr);gap:10px;align-items:center}.promotion-search-tools-v184 :is(select, .never-sold-filter-trigger-v556){margin:4px 0 10px}
 .promotion-batch-tools-v184{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:9px 10px;border:1px solid #d9e5dd;border-radius:10px;background:#f4f9f6}.promotion-batch-tools-v184 label{display:flex;align-items:center;gap:6px;font-weight:800;margin-right:auto}.promotion-batch-tools-v184 .secondary-btn{width:auto;margin:0;padding:8px 12px}
 .promotion-exclude-all-v183{width:100%;margin:0 0 10px}
 .promotion-search-results-v183,.promotion-excluded-list-v183,.promotion-price-list-panel-v183{display:grid;gap:8px;margin-bottom:12px}
@@ -6079,7 +6079,7 @@ body.system-media-preview-open-v305{overflow:hidden}
 @media(max-width:719px){
   .promotion-settings-v183,.promotion-settings-v183>*{max-width:100%;box-sizing:border-box}
   .promotion-main-grid-v183{grid-template-columns:1fr!important}.promotion-main-grid-v183 label:first-child{grid-column:auto}
-  .promotion-search-tools-v184{grid-template-columns:minmax(0,1fr)!important;gap:4px}.promotion-search-tools-v184 select{width:100%;min-width:0}
+  .promotion-search-tools-v184{grid-template-columns:minmax(0,1fr)!important;gap:4px}.promotion-search-tools-v184 :is(select, .never-sold-filter-trigger-v556){width:100%;min-width:0}
   .promotion-search-box-v186,.promotion-excluded-box-v186{width:100%;max-width:100%;padding:8px;overflow:hidden}
   .promotion-batch-tools-v184{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;padding:7px 8px!important;width:100%;max-width:100%;overflow:hidden}
   .promotion-batch-tools-v184 label{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:6px!important;width:100%!important;margin:0!important;white-space:nowrap!important;writing-mode:horizontal-tb!important}
@@ -6858,7 +6858,7 @@ body.system-media-preview-open-v305{overflow:hidden}
 /* V42.8 display-only cost details + responsive product query filter. */
 .product-master-query-toolbar-v421{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:10px;align-items:center}
 .product-master-query-toolbar-v421 .batch-product-search{margin:0;min-width:0;width:100%;max-width:100%}
-#batchProductStockSortV421{width:100%;max-width:100%;min-width:0;min-height:42px}
+:is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){width:100%;max-width:100%;min-width:0;min-height:42px}
 .inventory-average-cost-breakdown-v421{width:100%;border:0;background:var(--green-soft);padding:9px;border-radius:10px;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .inventory-average-cost-breakdown-v421 span,.inventory-average-cost-breakdown-v421 strong{display:block}
 .product-stock-cost-btn.product-stock-value-black-v421 strong,.product-stock-import-copy-v256.product-stock-value-black-v421{color:#111!important}
@@ -6892,13 +6892,13 @@ body.system-media-preview-open-v305{overflow:hidden}
 .product-master-summary-v422{margin-left:auto}
 .product-master-query-toolbar-v422{margin-bottom:8px}
 .product-master-query-toolbar-v422 .batch-product-search{margin-bottom:0;min-width:0;width:100%;max-width:100%}
-.product-master-query-toolbar-v422 #batchProductStockSortV421{min-height:42px;height:42px;width:100%;max-width:100%;min-width:0}
+.product-master-query-toolbar-v422 :is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){min-height:42px;height:42px;width:100%;max-width:100%;min-width:0}
 @media(max-width:719px){
   .product-master-title-row-v422{align-items:flex-start;gap:8px;flex-wrap:wrap}
   .product-master-summary-v422{width:100%;margin-left:0;display:flex;gap:10px;flex-wrap:wrap}
   .product-master-query-toolbar-v422{grid-template-columns:minmax(0,1fr);width:100%;max-width:100%}
   .product-master-query-toolbar-v422>*{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
-  .product-master-query-toolbar-v422 #batchProductStockSortV421{
+  .product-master-query-toolbar-v422 :is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){
     box-sizing:border-box;
     padding-left:12px;
     padding-right:34px;
@@ -6913,7 +6913,7 @@ body.system-media-preview-open-v305{overflow:hidden}
    Keep the native select arrow and reserve only the browser's normal space so
    short labels such as “最近进口” remain fully visible on narrow phones. */
 @media(max-width:719px){
-  .product-master-query-toolbar-v422 #batchProductStockSortV421{
+  .product-master-query-toolbar-v422 :is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){
     width:100%!important;
     max-width:100%!important;
     min-width:0!important;
@@ -7110,7 +7110,7 @@ body.system-media-preview-open-v305{overflow:hidden}
   .product-master-query-v267 .product-master-query-toolbar-v422{
     grid-template-columns:minmax(0,1fr);
   }
-  .product-master-query-v267 .product-master-query-toolbar-v422 #batchProductStockSortV421{
+  .product-master-query-v267 .product-master-query-toolbar-v422 :is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){
     width:100%;
     max-width:100%;
   }
@@ -7237,7 +7237,7 @@ button.history-species-toggle-v470{
 
 /* V47.8 Desktop select: reserve enough content height for the selected text. */
 @media(min-width:720px){
-  .product-master-query-toolbar-v422 #batchProductStockSortV421{
+  .product-master-query-toolbar-v422 :is(#batchProductStockSortV421, #batchProductStockSortV421-filter-v556){
     box-sizing:border-box;
     padding:6px 34px 6px 12px;
     font-size:16px;
@@ -7573,7 +7573,7 @@ button.history-species-toggle-v470{
   flex-basis: 280px;
   min-width: 0;
 }
-#historyTypeV508 {
+:is(#historyTypeV508, #historyTypeV508-filter-v556) {
   flex: 0 0 132px;
   width: 132px;
   min-width: 0;
@@ -7587,7 +7587,7 @@ button.history-species-toggle-v470{
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(96px, 32%);
   }
-  .history-lookup-row #historyTypeV508 {
+  .history-lookup-row :is(#historyTypeV508, #historyTypeV508-filter-v556) {
     width: 100%;
   }
 }
@@ -7895,5 +7895,102 @@ select:not(:open):has(> option[value="never-sold"]:checked) {
     font-size: 14px !important;
     font-weight: 800 !important;
     line-height: 1.3;
+  }
+}
+
+/* V55.6: browser-rendered filter menu preserves the single red option on mobile. */
+select.never-sold-filter-source-v556,
+.never-sold-filter-menu-v556[hidden] {
+  display: none !important;
+}
+.never-sold-filter-trigger-v556 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--border, #dce5df);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text, #19271f);
+  font-size: 16px;
+  text-align: start;
+}
+.never-sold-filter-trigger-v556::after {
+  content: "";
+  flex: 0 0 6px;
+  block-size: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg) translateY(-2px);
+}
+.never-sold-filter-menu-v556 {
+  position: fixed;
+  z-index: 15000;
+  display: grid;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border, #dce5df);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 20px #173a2c24;
+}
+.never-sold-filter-menu-v556 > button {
+  min-height: 36px;
+  margin: 0;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text, #19271f);
+  font: inherit;
+  text-align: start;
+}
+.never-sold-filter-menu-v556 > button:is(:hover, :focus-visible, [aria-checked="true"]) {
+  background: #eaf4ee;
+}
+.never-sold-filter-trigger-v556.is-never-sold-v556,
+.never-sold-filter-menu-v556 > button[data-value="never-sold"] {
+  color: #b42318;
+  font-weight: 700;
+}
+@media (pointer: coarse) {
+  .never-sold-filter-menu-v556 > button { min-height: 44px; }
+}
+@media (max-width: 620px) {
+  .product-stock-latest-sale-v555 > .product-stock-valuation-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+  }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > :first-child {
+    padding-inline-end: 0;
+  }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > span + span {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border, #dce5df);
+    padding: 4px 0 0;
+  }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > span strong {
+    text-align: end;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 360px) {
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > span small {
+    font-size: 11px;
+  }
+  .product-stock-latest-sale-v555 .product-stock-valuation-split > span strong {
+    font-size: 13px !important;
   }
 }
