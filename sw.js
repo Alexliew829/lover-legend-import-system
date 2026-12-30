@@ -1,14 +1,14 @@
-const CACHE = "lover-legend-import-cost-v55.7";
+const CACHE = "lover-legend-import-cost-v55.9";
 const CORE = [
   "./",
-  "./index.html?v=55.7",
-  "./css/style.css?v=55.7",
-  "./js/common.js?v=55.7",
-  "./js/access.js?v=55.7",
-  "./js/sync.js?v=55.7",
-  "./js/app.js?v=55.7",
-  "./manifest.json?v=55.7",
-  "./version.json?v=55.7",
+  "./index.html?v=55.9",
+  "./css/style.css?v=55.9",
+  "./js/common.js?v=55.9",
+  "./js/access.js?v=55.9",
+  "./js/sync.js?v=55.9",
+  "./js/app.js?v=55.9",
+  "./manifest.json?v=55.9",
+  "./version.json?v=55.9",
   "./assets/images/logo-green.jpg",
   "./assets/images/logo-red.jpg",
   "./assets/icons/favicon.ico",
@@ -43,7 +43,7 @@ self.addEventListener("fetch", event => {
       fetch(event.request)
         .then(response => {
           const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put("./index.html?v=55.7", copy));
+          caches.open(CACHE).then(cache => cache.put("./index.html?v=55.9", copy));
           return response;
         })
         .catch(() => caches.match("./index.html"))
