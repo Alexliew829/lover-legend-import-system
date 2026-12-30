@@ -7838,7 +7838,7 @@ select:not(:open):has(> option[value="never-sold"]:checked) {
   }
 }
 
-/* Latest sale: align with the two price columns and keep it outside the notes toggle. */
+/* Match the price grid and keep the sale tile independent of the notes toggle. */
 .product-stock-notes-and-sale-v555 {
   --sale-row-gap-v555: 10px;
   --sale-row-height-v555: 64px;
@@ -7851,19 +7851,34 @@ select:not(:open):has(> option[value="never-sold"]:checked) {
 .product-stock-card-v256 .product-stock-notes-and-sale-v555 > .product-stock-notes-panel {
   grid-area: 1 / 1 / 2 / 3;
   margin-top: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
 }
 .product-stock-notes-and-sale-v555 .product-stock-notes-title {
   box-sizing: border-box;
   display: block;
   width: var(--sale-column-width-v555);
-  min-height: calc(var(--sale-row-height-v555) - 2px);
+  min-height: var(--sale-row-height-v555);
   align-content: center;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #f7fbf8;
+}
+.product-stock-notes-and-sale-v555 .product-stock-notes-list {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #f7fbf8;
+  overflow: hidden;
 }
 .product-stock-latest-sale-v555 {
   grid-area: 1 / 2;
   align-self: start;
   min-height: var(--sale-row-height-v555) !important;
-  background: #f3f9f5;
+  border: 3px solid #4e8367 !important;
+  padding: 7px 9px !important;
+  background: #f1f8f3;
   color: #087a43;
 }
 .product-stock-latest-sale-v555 > .product-stock-valuation-split {
@@ -7886,6 +7901,7 @@ select:not(:open):has(> option[value="never-sold"]:checked) {
 }
 @media (max-width: 700px) {
   .product-stock-notes-and-sale-v555 { --sale-row-height-v555: 60px; }
+  .product-stock-latest-sale-v555 { padding: 6px 7px !important; }
 }
 @media (max-width: 620px) {
   .product-stock-notes-and-sale-v555 { --sale-row-height-v555: 68px; }
@@ -7987,6 +8003,7 @@ select.never-sold-filter-source-v556,
   }
 }
 @media (max-width: 360px) {
+  .product-stock-latest-sale-v555 { padding-inline: 5px !important; }
   .product-stock-latest-sale-v555 .product-stock-valuation-split > span small {
     font-size: 11px;
   }
